@@ -11,7 +11,7 @@ An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, file
 - **Files**: SFTP browser, upload/download/delete, open media on TV
 - **Shell**: commands from root with history and dangerous-command confirmation
 - **Debloat**: reversible hiding of system apps (launcher block-list)
-- **SSH key auth**: generate keys on phone or import an existing PEM/OpenSSH private key
+- **SSH key auth**: generate keys on phone or import an existing PEM/OpenSSH private key, including encrypted keys with a passphrase
 - **Discovery**: SSDP, Wake-on-LAN, RU/EN localization
 
 ## Transports
@@ -43,6 +43,7 @@ The APK is signed with the project's persistent Android release keystore, so new
 
 The main-branch workflow requires these Repository Secrets under Settings → Secrets and variables → Actions:
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Never commit the keystore or its passwords; keep a safe long-term backup.
+
 ## Support development
 
 See [FUNDING.md](FUNDING.md) for cryptocurrency contribution addresses and transfer information.

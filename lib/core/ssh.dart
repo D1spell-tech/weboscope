@@ -190,8 +190,15 @@ class SshTransport {
     final pass = await vault.getSshPass(device.id) ?? 'alpine';
     final existingPem = await vault.getSshKey(device.id);
     final existingIdentities = existingPem == null || existingPem.isEmpty
-        ? null
+        ? <SSHKeyPair>[]
         : SSHKeyPair.fromPem(existingPem);
+    // Include the imported keys for authentication as well. This allows
+    // importing a key that is already authorized on the TV but not yet stored
+    // in this app; password authentication remains available as a fallback.
+    final identities = <SSHKeyPair>[
+      ...existingIdentities,
+      ...keyPairs,
+    ];
     final sock = await SSHSocket.connect(
       device.ip,
       22,
@@ -202,7 +209,7 @@ class SshTransport {
       client = SSHClient(
         sock,
         username: 'root',
-        identities: existingIdentities,
+        identities: identities,
         onPasswordRequest: () => pass,
         algorithms: _algo,
         handshakeTimeout: const Duration(seconds: 15),
