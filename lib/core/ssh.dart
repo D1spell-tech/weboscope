@@ -148,9 +148,16 @@ class SshTransport {
     SSHKeyPair.fromPem(pem); // self-check parse
     final blob = <int>[..._lenPref(utf8.encode('ssh-rsa')), ..._mpint(e), ..._mpint(n)];
     final pubLine = 'ssh-rsa ${base64.encode(blob)} weboscope';
+    // If an existing key was imported, use it to authorize this key rotation.
+    // Password authentication remains available as a fallback for fresh devices.
+    final previousPem = await vault.getSshKey(device.id);
+    final previousIds = (previousPem != null && previousPem.isNotEmpty)
+        ? SSHKeyPair.fromPem(previousPem)
+        : null;
     final pass = await vault.getSshPass(device.id) ?? 'alpine';
     final sock = await SSHSocket.connect(device.ip, 22, timeout: const Duration(seconds: 6));
-    final cl = SSHClient(sock, username: 'root', onPasswordRequest: () => pass, algorithms: _algo,
+    final cl = SSHClient(sock, username: 'root', identities: previousIds,
+      onPasswordRequest: () => pass, algorithms: _algo,
       handshakeTimeout: const Duration(seconds: 15), authTimeout: const Duration(seconds: 15),
       onVerifyHostKey: (type, fp) async {
         final f = utf8.decode(fp);
