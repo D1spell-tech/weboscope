@@ -1,32 +1,39 @@
-name: Build APK
+name: build
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    
-    - uses: actions/setup-java@v4
-      with:
-        distribution: temurin
-        java-version: 17
-        
-    - uses: subosito/flutter-action@v2
-      with:
-        flutter-version: 3.50.3
-        channel: stable
-        
-    - run: flutter --version
-    - run: flutter pub get
-    - run: flutter build apk --release
-        
-    - uses: actions/upload-artifact@v4
-      with:
-        name: weboscope-release-apk
-        path: build/app/outputs/flutter-apk/app-release.apk
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter config --no-analytics
+      - run: flutter --version
+      - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+        continue-on-error: true
+      - name: Build release APK
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weboscope-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Create GitHub Release (только для тегов v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: build/app/outputs/flutter-apk/app-release.apk
