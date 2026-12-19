@@ -15,92 +15,296 @@ class RemoteScreen extends StatefulWidget {
 
 class _RemoteScreenState extends State<RemoteScreen> {
   final _text = TextEditingController();
+
   @override
-  void dispose() { _text.dispose(); super.dispose(); }
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendText() async {
+    if (_text.text.isEmpty) return;
+    await guard(context, () => widget.s.insertText(_text.text));
+  }
+
+  Future<void> _takeScreenshot() async {
+    await guard(context, () async {
+      final bytes = await widget.s.screenshot();
+      final directory = await getApplicationDocumentsDirectory();
+      final file = File(directory.path + '/weboscope_' +
+          DateTime.now().microsecondsSinceEpoch.toString() + '.png');
+      await file.writeAsBytes(bytes, flush: true);
+      if (!context.mounted) return;
+      await Share.shareXFiles([XFile(file.path)], text: 'Weboscope screenshot');
+      if (context.mounted) snack(context, tr('shot_done'));
+    });
+  }
+
+  Future<void> _powerOff() async {
+    if (await confirm(context, tr('power_off_q'), tr('power_off_body'))) {
+      await guard(context, widget.s.powerOff);
+    }
+  }
+
+  Widget _dpad(double size, IconData icon, String command, {String? label}) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: IconButton(
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        iconSize: size * .62,
+        style: IconButton.styleFrom(
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        onPressed: () => widget.s.button(command),
+        icon: label == null
+            ? Icon(icon)
+            : Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+      ),
+    );
+  }
+
+  Widget _smallButton(String label, Future<void> Function() action) {
+    return OutlinedButton(
+      onPressed: () => guard(context, action),
+      style: OutlinedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(0, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      ),
+      child: Text(label, style: const TextStyle(fontSize: 12)),
+    );
+  }
+
+  Widget _iconButton(IconData icon, String tip, Future<void> Function() action) {
+    return SizedBox(
+      width: 34,
+      height: 34,
+      child: IconButton(
+        tooltip: tip,
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        iconSize: 19,
+        onPressed: () => guard(context, action),
+        icon: Icon(icon),
+      ),
+    );
+  }
+
+  Widget _colorButton(String key, Color color) {
+    return SizedBox(
+      width: 28,
+      height: 30,
+      child: TextButton(
+        onPressed: () => widget.s.button(key),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          minimumSize: Size.zero,
+          foregroundColor: color,
+        ),
+        child: const Text('●', style: TextStyle(fontSize: 16)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.s;
     return ListenableBuilder(
       listenable: s,
-      builder: (context, _) => ListView(padding: const EdgeInsets.all(12), children: [
-        StatusBanner(s),
-        if (s.pointerError != null)
-          Padding(padding: const EdgeInsets.only(top: 4), child: Text('${tr('pointer_err')}: ${s.pointerError}', style: const TextStyle(color: Colors.orange, fontSize: 12))),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(child: GestureDetector(
-            onPanUpdate: (d) => s.move(d.delta.dx * 2, d.delta.dy * 2),
-            onTap: () => s.click(),
-            child: Container(
-              height: 200,
-              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(16)),
-              child: Center(child: Text(tr('touchpad'))),
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, constraints) {
+          final keySize = constraints.maxHeight < 570 ? 34.0 : 40.0;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+            child: Column(
+              children: [
+                StatusBanner(s),
+                if (s.pointerError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      tr('pointer_err') + ': ' + s.pointerError!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.orange, fontSize: 11),
+                    ),
+                  ),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onPanUpdate: (details) => s.move(details.delta.dx * 2, details.delta.dy * 2),
+                          onTap: s.click,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              tr('touchpad'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onVerticalDragUpdate: (details) => s.scroll(0, -details.delta.dy / 6),
+                        child: Container(
+                          width: 26,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Center(child: Icon(Icons.unfold_more, size: 19)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [_dpad(keySize, Icons.keyboard_arrow_up, 'UP')],
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _dpad(keySize, Icons.keyboard_arrow_left, 'LEFT'),
+                        const SizedBox(width: 4),
+                        _dpad(keySize, Icons.circle, 'ENTER', label: tr('ok')),
+                        const SizedBox(width: 4),
+                        _dpad(keySize, Icons.keyboard_arrow_right, 'RIGHT'),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [_dpad(keySize, Icons.keyboard_arrow_down, 'DOWN')],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 5,
+                  runSpacing: 3,
+                  children: [
+                    _smallButton(tr('back'), () => s.button('BACK')),
+                    _smallButton(tr('home'), () => s.button('HOME')),
+                    _smallButton(tr('menu'), () => s.button('MENU')),
+                    _smallButton(tr('exit'), () => s.button('EXIT')),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _iconButton(Icons.volume_down, tr('volume_down'), s.volumeDown),
+                    Flexible(
+                      child: Text(
+                        tr('volume') + ' ' + (s.volume?.toString() ?? '—') +
+                            (s.muted == true ? ' (' + tr('mute') + ')' : ''),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                    _iconButton(Icons.volume_up, tr('volume_up'), s.volumeUp),
+                    _iconButton(
+                      s.muted == true ? Icons.volume_off : Icons.volume_mute,
+                      tr('mute'),
+                      () => s.setMute(!(s.muted ?? false)),
+                    ),
+                    const SizedBox(width: 5),
+                    _smallButton('CH −', s.channelDown),
+                    const SizedBox(width: 3),
+                    _smallButton('CH +', s.channelUp),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _colorButton('RED', Colors.red),
+                    _colorButton('GREEN', Colors.green),
+                    _colorButton('BLUE', Colors.blue),
+                    const SizedBox(width: 12),
+                    _iconButton(Icons.screenshot, tr('screenshot'), _takeScreenshot),
+                    _iconButton(Icons.power_settings_new, tr('power_off'), _powerOff),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 38,
+                        child: TextField(
+                          controller: _text,
+                          textInputAction: TextInputAction.send,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: tr('text_hint'),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            border: const OutlineInputBorder(),
+                          ),
+                          onSubmitted: (_) => _sendText(),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: IconButton(
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        onPressed: _sendText,
+                        icon: const Icon(Icons.send, size: 19),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: IconButton(
+                        tooltip: tr('enter'),
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        onPressed: () => guard(context, s.enter),
+                        icon: const Icon(Icons.keyboard_return, size: 19),
+                      ),
+                    ),
+                  ],
+                ),
+                if (s.foreground != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      tr('now') + ': ' + s.foreground!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 10, color: Colors.grey),
+                    ),
+                  ),
+              ],
             ),
-          )),
-          const SizedBox(width: 8),
-          GestureDetector(
-            onVerticalDragUpdate: (d) => s.scroll(0, -d.delta.dy / 6),
-            child: Container(
-              width: 44, height: 200,
-              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(16)),
-              child: const Center(child: Icon(Icons.unfold_more)),
-            ),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        Center(child: Column(children: [
-          DpadBtn(Icons.keyboard_arrow_up, () => s.button('UP')),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            DpadBtn(Icons.keyboard_arrow_left, () => s.button('LEFT')),
-            const SizedBox(width: 8),
-            DpadBtn(Icons.circle, () => s.button('ENTER'), label: tr('ok')),
-            const SizedBox(width: 8),
-            DpadBtn(Icons.keyboard_arrow_right, () => s.button('RIGHT')),
-          ]),
-          DpadBtn(Icons.keyboard_arrow_down, () => s.button('DOWN')),
-        ])),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
-          _btn(tr('back'), () => s.button('BACK')), _btn(tr('home'), () => s.button('HOME')),
-          _btn(tr('menu'), () => s.button('MENU')), _btn(tr('exit'), () => s.button('EXIT')),
-        ]),
-        const SizedBox(height: 12),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          IconButton.filledTonal(onPressed: () => guard(context, s.volumeDown), icon: const Icon(Icons.volume_down)),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('${tr('volume')} ${s.volume ?? "—"}${s.muted == true ? " (${tr('mute')})" : ""}')),
-          IconButton.filledTonal(onPressed: () => guard(context, s.volumeUp), icon: const Icon(Icons.volume_up)),
-          IconButton.filledTonal(onPressed: () => guard(context, () => s.setMute(!(s.muted ?? false))), icon: Icon(s.muted == true ? Icons.volume_off : Icons.volume_mute)),
-        ]),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [_btn('CH -', s.channelDown), const SizedBox(width: 12), _btn('CH +', s.channelUp)]),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, alignment: WrapAlignment.center, children: [_color('RED', Colors.red), _color('GREEN', Colors.green), _color('BLUE', Colors.blue)]),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: TextField(controller: _text, decoration: InputDecoration(hintText: tr('text_hint'), border: const OutlineInputBorder()), onSubmitted: (t) => guard(context, () => s.insertText(t)))),
-          IconButton(onPressed: () => guard(context, () => s.insertText(_text.text)), icon: const Icon(Icons.send)),
-          IconButton(onPressed: () => guard(context, s.enter), icon: const Icon(Icons.keyboard_return)),
-        ]),
-        const SizedBox(height: 12),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-          TextButton.icon(
-            onPressed: () => guard(context, () async {
-              final bytes = await s.screenshot();
-              final directory = await getApplicationDocumentsDirectory();
-              final file = File('${directory.path}/weboscope_${DateTime.now().microsecondsSinceEpoch}.png');
-              await file.writeAsBytes(bytes, flush: true);
-              if (!context.mounted) return;
-              await Share.shareXFiles([XFile(file.path)], text: 'Weboscope screenshot');
-              if (context.mounted) snack(context, '${tr('shot_done')}: ${file.path}');
-            }),
-            icon: const Icon(Icons.screenshot),
-            label: Text(tr('screenshot')),
-          ),
-          TextButton.icon(onPressed: () async { if (await confirm(context, tr('power_off_q'), tr('power_off_body'))) guard(context, s.powerOff); }, icon: const Icon(Icons.power_settings_new), label: Text(tr('power_off'))),
-        ]),
-        if (s.foreground != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${tr('now')}: ${s.foreground}', textAlign: TextAlign.center)),
-      ]),
+          );
+        },
+      ),
     );
   }
-  Widget _btn(String label, Future<void> Function() f) => OutlinedButton(onPressed: () => guard(context, f), child: Text(label));
-  Widget _color(String name, Color c) => TextButton(style: TextButton.styleFrom(foregroundColor: c), onPressed: () => widget.s.button(name), child: const Text('●'));
 }

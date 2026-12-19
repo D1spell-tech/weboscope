@@ -9,10 +9,16 @@ An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, file
 - **Remote**: D-pad, touchpad/pointer, Back/Home/Menu/Exit, volume, channels, text input
 - **Apps**: list, launch/stop, uninstall user apps, install IPK
 - **Files**: SFTP browser, upload/download/delete, open media on TV
-- **Shell**: commands from root with history and dangerous-command confirmation
-- **Debloat**: reversible hiding of system apps (launcher block-list)
+- **Shell**: default read-only command allowlist; unrestricted root shell is hidden in advanced settings
+- **Debloat**: reversible launcher hiding (does not uninstall apps), per-app restore, protected system apps
 - **SSH key auth**: generate keys on phone or import an existing PEM/OpenSSH private key, including encrypted keys with a passphrase
 - **Discovery**: SSDP, Wake-on-LAN, RU/EN localization
+
+## Security
+
+Safe mode is enabled by default: the shell accepts a limited read-only command allowlist, shell operators and redirections are rejected, and the file browser is restricted to internal storage and USB. Symbolic links are not followed, and recursive directory deletion is disabled.
+
+Unrestricted root access is available in the collapsed **Advanced settings** section at the bottom of Settings and is disabled by default. Enabling it requires an explicit warning confirmation. These safeguards apply to actions performed inside Weboscope; they do not turn the TV's root SSH account into an unprivileged account, so an external SSH client still has the same root permissions.
 
 ## Transports
 

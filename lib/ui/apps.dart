@@ -39,7 +39,20 @@ class _AppsScreenState extends State<AppsScreen> {
         Padding(padding: const EdgeInsets.all(8), child: Row(children: [
           Expanded(child: TextField(decoration: InputDecoration(hintText: tr('search_app'), border: const OutlineInputBorder()), onChanged: (v) => setState(() => _q = v))),
           IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh)),
-          IconButton(tooltip: tr('install_ipk'), onPressed: _install, icon: const Icon(Icons.install_mobile)),
+          Tooltip(
+            message: tr('install_ipk_desc'),
+            child: OutlinedButton.icon(
+              onPressed: _install,
+              icon: const Icon(Icons.archive_outlined, size: 18),
+              label: const Text('IPK'),
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 40),
+              ),
+            ),
+          ),
           IconButton(tooltip: tr('debloat'), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DebloatScreen(s))), icon: const Icon(Icons.cleaning_services)),
         ])),
         if (_loading) const LinearProgressIndicator(),

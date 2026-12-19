@@ -30,6 +30,13 @@ class Registry extends ChangeNotifier {
   final List<TvDevice> devices = [];
   String? activeId;
   String localePreference = 'system';
+  bool allowUnsafeMode = false;
+
+  Future<void> setAllowUnsafeMode(bool value) async {
+    allowUnsafeMode = value;
+    await _p?.setBool('allowUnsafeMode', value);
+    notifyListeners();
+  }
   SharedPreferences? _p;
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -38,6 +45,7 @@ class Registry extends ChangeNotifier {
       for (final j in jsonDecode(raw) as List) { devices.add(TvDevice.fromJson((j as Map).cast<String, dynamic>())); }
     }
     activeId = _p!.getString('activeId');
+    allowUnsafeMode = _p!.getBool('allowUnsafeMode') ?? false;
     if (activeId == null && devices.isNotEmpty) activeId = devices.first.id;
     final savedPreference = _p!.getString('localePreference');
     if (savedPreference == 'system' || savedPreference == 'ru' || savedPreference == 'en') {

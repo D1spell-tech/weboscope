@@ -9,6 +9,7 @@ import 'net.dart';
 import 'ssap.dart';
 import 'ssh.dart';
 import 'store.dart';
+import 'security.dart';
 
 String _shellQuote(String value) => "'" + value.replaceAll("'", r"'\''") + "'";
 
@@ -62,9 +63,11 @@ class DeviceSession extends ChangeNotifier {
     c['launcher'] = await ssap.probe('system.launcher/getAppState', {'id': 'com.webos.app.home'});
     c['pointer'] = await ssap.probe('com.webos.service.networkinput/getPointerInputSocket');
     try {
-      final r = await ssap.request('system/getSystemInfo', {'keys': ['modelName', 'firmwareVersion', 'sdkVersion']});
-      device.model = r['modelName']?.toString();
-      device.firmware = r['firmwareVersion']?.toString();
+      final r = await ssap.request('system/getSystemInfo');
+      final model = r['modelName']?.toString();
+      if (model != null && model.isNotEmpty) device.model = model;
+      final firmware = r['firmwareVersion']?.toString();
+      if (firmware != null && firmware.isNotEmpty) device.firmware = firmware;
     } catch (_) {}
     probed = true;
     await registry.save();
@@ -91,12 +94,43 @@ class DeviceSession extends ChangeNotifier {
         final t = m.trim();
         if (RegExp(r'^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$').hasMatch(t)) { device.mac = t; await registry.save(); }
       }
+      await _refreshSystemInfoOverSsh();
     } catch (e) {
       sshOk = false; sshError = e.toString();
       Log.e('ssh', '${device.ip}: $e');
     }
     notifyListeners();
   }
+  Future<void> _refreshSystemInfoOverSsh() async {
+    try {
+      final info = await ssh.luna(
+        'com.webos.service.tv.systemproperty/getSystemInfo',
+        {'keys': ['modelName', 'firmwareVersion', 'sdkVersion']},
+      );
+      final model = info['modelName']?.toString();
+      final firmware = info['firmwareVersion']?.toString();
+      final sdk = info['sdkVersion']?.toString();
+      var changed = false;
+      if (model != null && model.isNotEmpty && device.model != model) {
+        device.model = model;
+        changed = true;
+      }
+      final version = firmware != null && firmware.isNotEmpty
+          ? firmware
+          : (sdk != null && sdk.isNotEmpty ? 'webOS ' + sdk : null);
+      if (version != null && device.firmware != version) {
+        device.firmware = version;
+        changed = true;
+      }
+      if (changed) {
+        await registry.save();
+        notifyListeners();
+      }
+    } catch (e) {
+      Log.e('device-info', 'Could not query webOS version for ' + device.ip + ': ' + e.toString());
+    }
+  }
+
   Future<void> ensureSsh() async {
     if (sshOk) return;
     await _trySsh();
@@ -255,50 +289,88 @@ class DeviceSession extends ChangeNotifier {
     return bytes;
   }
 
+  Future<String> _guardRemotePath(String path) async {
+    final normalized = SecurityPolicy.validateDevicePath(path, allowUnsafeMode: registry.allowUnsafeMode);
+    if (registry.allowUnsafeMode) return normalized;
+    final resolved = (await ssh.run('readlink -f ' + _shellQuote(normalized), stderr: false)).trim();
+    if (resolved.isEmpty) throw TvError('Не удалось проверить реальный путь на телевизоре');
+    SecurityPolicy.validateDevicePath(resolved, allowUnsafeMode: false);
+    return resolved;
+  }
+
   Future<List<FsEntry>> listDir(String path) async {
+    final requestedPath = SecurityPolicy.validateDevicePath(path, allowUnsafeMode: registry.allowUnsafeMode);
     await ensureSsh();
+    final remotePath = await _guardRemotePath(requestedPath);
     final sftp = await ssh.sftp();
-    final items = await sftp.listdir(path);
+    final items = await sftp.listdir(remotePath);
     final out = <FsEntry>[];
     for (final it in items) {
       if (it.filename == '.' || it.filename == '..') continue;
-      final dir = it.longname.isNotEmpty ? it.longname[0] == 'd' : false;
-      out.add(FsEntry(it.filename, path.endsWith('/') ? '$path${it.filename}' : '$path/${it.filename}', dir, it.attr.size ?? 0));
+      final isSymlink = it.longname.startsWith('l');
+      final dir = it.longname.isNotEmpty && it.longname[0] == 'd';
+      if (isSymlink) continue;
+      if (!SecurityPolicy.isAllowedStorageEntry(
+        remotePath, it.filename, isDirectory: dir,
+        allowUnsafeMode: registry.allowUnsafeMode,
+      )) continue;
+      final childPath = remotePath == '/' ? '/' + it.filename : remotePath + '/' + it.filename;
+      out.add(FsEntry(it.filename, childPath, dir, it.attr.size ?? 0));
     }
     out.sort((a, b) => a.dir != b.dir ? (a.dir ? -1 : 1) : a.name.compareTo(b.name));
     return out;
   }
+
   Future<String> downloadFile(String remote, void Function(int) onProgress) async {
+    final requestedPath = SecurityPolicy.validateDevicePath(remote, allowUnsafeMode: registry.allowUnsafeMode);
     await ensureSsh();
-    final name = remote.split('/').last;
+    final remotePath = await _guardRemotePath(requestedPath);
+    final name = remotePath.split('/').last;
+    if (name.isEmpty || name == '.' || name == '..') throw TvError('Некорректное имя файла');
     final docs = await getApplicationSupportDirectory();
     final dir = Directory('${docs.path}/downloads');
     await dir.create(recursive: true);
     final local = '${dir.path}/$name';
     final sftp = await ssh.sftp();
     final sink = File(local).openWrite();
-    await sftp.download(remote, sink, onProgress: onProgress, closeDestination: true);
+    await sftp.download(remotePath, sink, onProgress: onProgress, closeDestination: true);
     return local;
   }
   Future<void> uploadFile(File local, String remoteDir) async {
+    final requestedPath = SecurityPolicy.validateDevicePath(remoteDir, allowUnsafeMode: registry.allowUnsafeMode);
     await ensureSsh();
-    final remote = '$remoteDir/${local.uri.pathSegments.last}';
+    final destination = await _guardRemotePath(requestedPath);
+    final name = local.uri.pathSegments.last;
+    if (name.isEmpty || name == '.' || name == '..' || name.contains('/') ||
+        name.contains(String.fromCharCode(92))) throw TvError('Некорректное имя локального файла');
+    final remote = destination == '/' ? '/' + name : destination + '/' + name;
     final sftp = await ssh.sftp();
     final rf = await sftp.open(remote, mode: SftpFileOpenMode.create | SftpFileOpenMode.write | SftpFileOpenMode.truncate);
     await rf.writeBytes(await local.readAsBytes());
     await rf.close();
   }
   Future<void> deleteEntry(FsEntry e) async {
+    final requestedPath = SecurityPolicy.validateDevicePath(e.path, allowUnsafeMode: registry.allowUnsafeMode);
+    if (!registry.allowUnsafeMode && SecurityPolicy.isStorageRoot(requestedPath)) {
+      throw TvError('Удаление корня хранилища запрещено в безопасном режиме');
+    }
+    if (!registry.allowUnsafeMode && e.dir) {
+      throw TvError('Рекурсивное удаление папок доступно только в расширенном root-режиме');
+    }
     await ensureSsh();
+    final path = await _guardRemotePath(requestedPath);
     if (e.dir) {
-      await ssh.run("rm -rf '${e.path.replaceAll("'", r"'\''")}'");
+      await ssh.run('rm -rf ' + _shellQuote(path));
     } else {
       final sftp = await ssh.sftp();
-      await sftp.remove(e.path);
+      await sftp.remove(path);
     }
   }
+
   Future<void> openMedia(String remotePath) async {
+    final requestedPath = SecurityPolicy.validateDevicePath(remotePath, allowUnsafeMode: registry.allowUnsafeMode);
     await ensureSsh();
+    remotePath = await _guardRemotePath(requestedPath);
     final i = remotePath.lastIndexOf('/');
     final dir = i <= 0 ? '/' : remotePath.substring(0, i);
     final name = remotePath.substring(i + 1);
@@ -323,7 +395,14 @@ class DeviceSession extends ChangeNotifier {
     await launch('com.webos.app.photovideo');
   }
   Future<String> exec(String cmd) async {
+    SecurityPolicy.validateShellCommand(cmd, allowUnsafeMode: registry.allowUnsafeMode);
     await ensureSsh();
+    final commandPaths = SecurityPolicy.shellPathArguments(cmd, allowUnsafeMode: registry.allowUnsafeMode);
+    for (final path in commandPaths) {
+      final resolved = (await ssh.run('readlink -f ' + _shellQuote(path), stderr: false)).trim();
+      if (resolved.isEmpty) throw TvError('Не удалось проверить путь: ' + path);
+      SecurityPolicy.validateDevicePath(resolved, allowUnsafeMode: false);
+    }
     final out = await ssh.run(cmd, timeout: const Duration(seconds: 30));
     final h = registry.shellHistory(device.id);
     h.remove(cmd); h.insert(0, cmd);
@@ -339,49 +418,94 @@ class DeviceSession extends ChangeNotifier {
   }
   Future<Set<String>> _readBlockList(String file) async {
     final out = await ssh.run('cat "$file" 2>/dev/null', stderr: false);
-    final i = out.indexOf('['); final j = out.lastIndexOf(']');
-    if (i < 0 || j < i) return {};
-    return RegExp(r'"([^"]+)"').allMatches(out.substring(i, j + 1)).map((m) => m.group(1)!).toSet();
+    try {
+      final decoded = jsonDecode(out);
+      if (decoded is Map && decoded['blocked_system_applist'] is List) {
+        return (decoded['blocked_system_applist'] as List).map((v) => v.toString()).toSet();
+      }
+    } catch (_) {}
+    return {};
   }
   Future<void> _writeBlockList(String file, Set<String> ids) async {
     await ssh.run('mkdir -p "$_blockDir" /var/lib/weboscope');
     await ssh.run('[ -f /var/lib/weboscope/blocklist.orig.json ] || cp "$file" /var/lib/weboscope/blocklist.orig.json 2>/dev/null; true');
+    final currentText = await ssh.run('cat "$file" 2>/dev/null', stderr: false);
+    final document = <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(currentText);
+      if (decoded is Map) document.addAll(decoded.cast<String, dynamic>());
+    } catch (_) {}
+    document['blocked_system_applist'] = ids.toList();
     final sftp = await ssh.sftp();
     final tmp = await sftp.open('$file.tmp', mode: SftpFileOpenMode.create | SftpFileOpenMode.write | SftpFileOpenMode.truncate);
-    await tmp.writeBytes(Uint8List.fromList(utf8.encode(jsonEncode({'blocked_system_applist': ids.toList()}))));
+    await tmp.writeBytes(Uint8List.fromList(utf8.encode(jsonEncode(document))));
     await tmp.close();
     await ssh.run('mv -f "$file.tmp" "$file"');
   }
+  bool _isProtectedAppId(String id) =>
+      protectedIds.contains(id) || id.startsWith('com.webos.') ||
+      id.startsWith('com.palm.') || id.startsWith('com.lge.');
+
   Future<List<DebloatApp>> debloatApps() async {
     await ensureSsh();
-    final out = await ssh.run(r'for d in /usr/palm/applications /media/system/apps/usr/palm/applications /media/cryptofs/apps/usr/palm/applications; do ls "$d" 2>/dev/null; done', stderr: false);
-    final ids = out.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+    final out = await ssh.run(
+      r'for d in /usr/palm/applications /media/system/apps/usr/palm/applications /media/cryptofs/apps/usr/palm/applications; do ls "$d" 2>/dev/null; done',
+      stderr: false,
+    );
+    final ids = out.split('\n').map((e) => e.trim()).where((e) =>
+      RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(e)).toSet();
+    for (final app in apps) {
+      if (RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(app.id)) ids.add(app.id);
+    }
     final hidden = await _readBlockList(await _blockFile());
-    final titles = {for (final a in apps) a.id: a.title};
-    return ids.map((id) => DebloatApp(id, titles[id] ?? id, hidden.contains(id), protectedIds.contains(id))).toList()
-      ..sort((a, b) => a.id.compareTo(b.id));
+    final journal = registry.journal(device.id);
+    final managed = ((journal['hidden'] as List?) ?? []).map((e) => e.toString()).toSet();
+    final titles = {for (final app in apps) app.id: app.title};
+    return ids.map((id) => DebloatApp(
+      id, titles[id] ?? id, hidden.contains(id), _isProtectedAppId(id),
+      managedByApp: managed.contains(id),
+    )).toList()
+      ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
   }
+
   Future<void> hideApps(List<String> ids) async {
     await ensureSsh();
+    final safeIds = ids.where((id) =>
+      RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(id) && !_isProtectedAppId(id)).toSet();
+    if (safeIds.isEmpty) return;
     final file = await _blockFile();
-    final safeIds = ids.where((id) => !protectedIds.contains(id)).toSet();
-    final cur = await _readBlockList(file);
-    cur.addAll(safeIds);
-    await _writeBlockList(file, cur);
-    final j = registry.journal(device.id);
-    final ours = ((j['hidden'] as List?) ?? []).cast<String>().toSet()..addAll(safeIds);
-    j['hidden'] = ours.toList();
-    await registry.setJournal(device.id, j);
+    final current = await _readBlockList(file)..addAll(safeIds);
+    await _writeBlockList(file, current);
+    final journal = registry.journal(device.id);
+    final managed = ((journal['hidden'] as List?) ?? []).map((e) => e.toString()).toSet()..addAll(safeIds);
+    journal['hidden'] = managed.toList();
+    await registry.setJournal(device.id, journal);
   }
+
+  Future<void> showApps(List<String> ids) async {
+    await ensureSsh();
+    final journal = registry.journal(device.id);
+    final managed = ((journal['hidden'] as List?) ?? []).map((e) => e.toString()).toSet();
+    final selected = ids.toSet().intersection(managed);
+    if (selected.isEmpty) return;
+    final file = await _blockFile();
+    final current = await _readBlockList(file)..removeAll(selected);
+    await _writeBlockList(file, current);
+    managed.removeAll(selected);
+    journal['hidden'] = managed.toList();
+    await registry.setJournal(device.id, journal);
+  }
+
   Future<void> restoreAll() async {
     await ensureSsh();
-    final j = registry.journal(device.id);
-    final ours = ((j['hidden'] as List?) ?? []).cast<String>().toSet();
+    final journal = registry.journal(device.id);
+    final managed = ((journal['hidden'] as List?) ?? []).map((e) => e.toString()).toSet();
+    if (managed.isEmpty) return;
     final file = await _blockFile();
-    final cur = await _readBlockList(file)..removeAll(ours);
-    await _writeBlockList(file, cur);
-    j['hidden'] = <String>[];
-    await registry.setJournal(device.id, j);
+    final current = await _readBlockList(file)..removeAll(managed);
+    await _writeBlockList(file, current);
+    journal['hidden'] = <String>[];
+    await registry.setJournal(device.id, journal);
   }
   static const _promoKeys = [
     ['general', 'homePromotion'], ['option', 'livePlus'], ['other', 'contentRecommendation'],

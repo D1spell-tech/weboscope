@@ -151,16 +151,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           }, child: Text(tr('repair'))),
         ]),
       ]))),
-      Card(child: SwitchListTile(
-        title: Text(tr('allow_insecure_ws')),
-        subtitle: Text(tr('allow_insecure_ws_desc')),
-        value: s.device.allowInsecureWs,
-        onChanged: (value) async {
-          s.device.allowInsecureWs = value;
-          await s.registry.save();
-          s.ssap.retryNow();
-        },
-      )),
       Card(child: ListTile(
         leading: const Icon(Icons.favorite_outline),
         title: Text(tr('support_project')),
@@ -201,6 +191,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
       const SizedBox(height: 8),
       OutlinedButton.icon(onPressed: () { final p = Log.path; if (p != null) Share.shareXFiles([XFile(p)]); }, icon: const Icon(Icons.bug_report), label: Text(tr('export_log'))),
       const SizedBox(height: 12),
+      Card(
+        child: ExpansionTile(
+          leading: const Icon(Icons.tune),
+          title: Text(tr('advanced_settings')),
+          subtitle: Text(reg.allowUnsafeMode ? tr('unsafe_mode_enabled') : tr('safe_mode_active')),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: Text(tr('unsafe_mode_warning'), style: Theme.of(context).textTheme.bodySmall),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('allow_unsafe_root')),
+              subtitle: Text(tr('allow_unsafe_root_desc')),
+              value: reg.allowUnsafeMode,
+              onChanged: (value) async {
+                if (value && !await confirm(context, tr('unsafe_mode_confirm_title'), tr('unsafe_mode_warning'))) return;
+                await reg.setAllowUnsafeMode(value);
+              },
+            ),
+            const Divider(),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('allow_insecure_ws')),
+              subtitle: Text(tr('allow_insecure_ws_desc')),
+              value: s.device.allowInsecureWs,
+              onChanged: (value) async {
+                if (value && !await confirm(context, tr('allow_insecure_ws'), tr('allow_insecure_ws_desc'))) return;
+                s.device.allowInsecureWs = value;
+                await s.registry.save();
+                s.ssap.retryNow();
+              },
+            ),
+          ],
+        ),
+      ),
       Text(tr('disclaimer'), style: const TextStyle(fontSize: 12)),
     ]));
   }

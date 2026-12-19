@@ -45,6 +45,13 @@ class FsEntry {
 }
 class Discovered { final String ip; String? name, model, location; Discovered(this.ip); }
 class DebloatApp {
-  final String id, title; final bool hidden, protected;
-  DebloatApp(this.id, this.title, this.hidden, this.protected);
+  final String id, title;
+  final bool hidden, protected, managedByApp;
+  DebloatApp(
+    this.id,
+    this.title,
+    this.hidden,
+    this.protected, {
+    this.managedByApp = false,
+  });
 }
