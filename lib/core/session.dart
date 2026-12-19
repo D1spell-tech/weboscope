@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -528,8 +526,8 @@ class DeviceSession extends ChangeNotifier {
       } catch (_) {}
       try {
         await ssh.run(
-          'pid=$(cat ' + _shellQuote(pidFile) + ' 2>/dev/null || true); ' +
-          'case "$pid" in ""|*[!0-9]*) ;; *) kill "$pid" 2>/dev/null || true ;; esac; ' +
+          r'pid=$(cat ' + _shellQuote(pidFile) + r' 2>/dev/null || true); ' +
+          r'case "$pid" in ""|*[!0-9]*) ;; *) kill "$pid" 2>/dev/null || true ;; esac; ' +
           'rm -f ' + _shellQuote(pidFile),
           stderr: false,
         );
