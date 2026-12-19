@@ -1,4 +1,4 @@
-String gLocale = 'ru';
+String gLocale = 'en';
 const Map<String, Map<String, String>> _m = {
   'remote': {'ru': 'Пульт', 'en': 'Remote'},
   'apps': {'ru': 'Приложения', 'en': 'Apps'},
