@@ -52,7 +52,7 @@ path for Stable, or vice versa.
 
 Stable releases are not created automatically on every push. To release a reviewed version,
 manually push a tag matching the app version in `pubspec.yaml` before the `+` suffix.
-For example, `version: 1.1.0+2` requires the tag `v1.1.0`.
+For example, `version: 1.1.1+3` requires the tag `v1.1.1`.
 
 Stable tags must point to a commit already merged into `main`; CI checks this as an additional release gate.
 Stable APKs use the persistent release keystore. Before creating a tag, verify that all four
