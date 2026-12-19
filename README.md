@@ -11,7 +11,7 @@ An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, file
 - **Files**: SFTP browser, upload/download/delete, open media on TV
 - **Shell**: commands from root with history and dangerous-command confirmation
 - **Debloat**: reversible hiding of system apps (launcher block-list)
-- **SSH key auth**: RSA generation on phone and install on TV
+- **SSH key auth**: RSA generation and installation, or import of an existing private key file
 - **Discovery**: SSDP, Wake-on-LAN, RU/EN localization
 
 ## Transports
