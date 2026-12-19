@@ -54,7 +54,7 @@ void main() {
         'cat /media/internal/info.txt | sh',
         'ls /media/internal > /tmp/list.txt',
         'echo `id`',
-        'ls $(whoami)',
+        'ls \$(whoami)',
       ]) {
         expect(() => SecurityPolicy.validateShellCommand(command, allowUnsafeMode: false), throwsA(isA<TvError>()), reason: command);
       }
