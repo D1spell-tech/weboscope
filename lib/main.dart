@@ -16,7 +16,6 @@ void main() async {
   final vault = Vault();
   final registry = Registry();
   await registry.load();
-  gLocale = registry.locale;
   final manager = SessionManager(registry, vault);
   await manager.init();
   runApp(MultiProvider(providers: [ChangeNotifierProvider.value(value: registry), ChangeNotifierProvider.value(value: manager)], child: const WeboscopeApp()));
@@ -28,6 +27,13 @@ class WeboscopeApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Weboscope', debugShowCheckedModeBanner: false,
     theme: ThemeData(colorSchemeSeed: Colors.teal, brightness: Brightness.dark, useMaterial3: true),
+    supportedLocales: const [Locale('en'), Locale('ru')],
+    localeResolutionCallback: (deviceLocale, supportedLocales) {
+      final languageCode = deviceLocale?.languageCode.toLowerCase();
+      final resolved = languageCode == 'ru' ? const Locale('ru') : const Locale('en');
+      gLocale = resolved.languageCode;
+      return resolved;
+    },
     home: const RootScreen(),
   );
 }
