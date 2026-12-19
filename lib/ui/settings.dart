@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:dartssh2/dartssh2.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -26,6 +29,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _copySupportAddress(String address) async {
     await Clipboard.setData(ClipboardData(text: address));
     if (mounted) snack(context, tr('copied'));
+  }
+
+  Future<void> _importSshKey(DeviceSession s) async {
+    setState(() => _keyBusy = true);
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: true,
+      );
+      if (result == null) return;
+
+      final bytes = result.files.single.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception(tr('key_read_error'));
+      }
+      final pem = utf8.decode(bytes, allowMalformed: false).trim();
+      if (pem.isEmpty) throw Exception(tr('key_read_error'));
+      if (SSHKeyPair.isEncryptedPem(pem)) {
+        throw Exception(tr('key_encrypted'));
+      }
+      final identities = SSHKeyPair.fromPem(pem);
+      if (identities.isEmpty) throw Exception(tr('key_invalid'));
+
+      final previousKey = await s.vault.getSshKey(s.device.id);
+      await s.vault.setSshKey(s.device.id, pem);
+      await s.ssh.close();
+      s.sshOk = false;
+      s.notifyListeners();
+
+      try {
+        await s.ensureSsh();
+      } catch (e) {
+        if (previousKey == null || previousKey.isEmpty) {
+          await s.vault.clearSshKey(s.device.id);
+        } else {
+          await s.vault.setSshKey(s.device.id, previousKey);
+        }
+        await s.ssh.close();
+        s.sshOk = false;
+        s.notifyListeners();
+        throw Exception('${tr('key_auth_failed')}: $e');
+      }
+
+      if (mounted) snack(context, tr('key_import_done'));
+    } catch (e) {
+      if (mounted) snack(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _keyBusy = false);
+    }
   }
 
   @override
@@ -122,6 +174,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           catch (e) { if (mounted) snack(context, e.toString()); }
           finally { if (mounted) setState(() => _keyBusy = false); }
         }, child: Text(_keyBusy ? '...' : tr('gen_key'))),
+        OutlinedButton.icon(
+          onPressed: _keyBusy ? null : () => _importSshKey(s),
+          icon: const Icon(Icons.file_open),
+          label: Text(tr('import_key')),
+        ),
       ]))),
       Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('${tr('model')}: ${s.device.model ?? "?"}  ${tr('firmware')}: ${s.device.firmware ?? "?"}'),
