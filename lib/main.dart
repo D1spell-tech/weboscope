@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'core/i18n.dart';
 import 'core/models.dart';
@@ -30,6 +31,7 @@ class WeboscopeApp extends StatelessWidget {
       title: 'Weboscope', debugShowCheckedModeBanner: false,
       locale: registry.localePreference == 'system' ? null : Locale(registry.localePreference),
       theme: ThemeData(colorSchemeSeed: Colors.teal, brightness: Brightness.dark, useMaterial3: true),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('en'), Locale('ru')],
       localeResolutionCallback: (deviceLocale, supportedLocales) {
         final language = resolveUiLanguage(deviceLocale?.languageCode);
