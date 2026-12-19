@@ -49,7 +49,8 @@ class RootScreen extends StatelessWidget {
     final mgr = context.watch<SessionManager>();
     if (reg.devices.isEmpty) return const AddDeviceScreen(popOnAdd: false);
     final s = mgr.active;
-    if (s == null) return const AddDeviceScreen();
+    // RootScreen is the app's home route: adding a device must never pop it.
+    if (s == null) return const AddDeviceScreen(popOnAdd: false);
     return HomeScreen(s);
   }
 }
