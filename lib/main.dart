@@ -1,0 +1,92 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'core/i18n.dart';
+import 'core/models.dart';
+import 'core/session.dart';
+import 'core/store.dart';
+import 'ui/apps.dart';
+import 'ui/files.dart';
+import 'ui/remote.dart';
+import 'ui/settings.dart';
+import 'ui/shell.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Log.init();
+  final vault = Vault();
+  final registry = Registry();
+  await registry.load();
+  gLocale = registry.locale;
+  final manager = SessionManager(registry, vault);
+  await manager.init();
+  runApp(MultiProvider(providers: [ChangeNotifierProvider.value(value: registry), ChangeNotifierProvider.value(value: manager)], child: const WeboscopeApp()));
+}
+
+class WeboscopeApp extends StatelessWidget {
+  const WeboscopeApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Weboscope', debugShowCheckedModeBanner: false,
+    theme: ThemeData(colorSchemeSeed: Colors.teal, brightness: Brightness.dark, useMaterial3: true),
+    home: const RootScreen(),
+  );
+}
+
+class RootScreen extends StatelessWidget {
+  const RootScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final reg = context.watch<Registry>();
+    final mgr = context.watch<SessionManager>();
+    if (reg.devices.isEmpty) return const AddDeviceScreen();
+    final s = mgr.active;
+    if (s == null) return const AddDeviceScreen();
+    return HomeScreen(s);
+  }
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen(this.s, {super.key});
+  final DeviceSession s;
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _tab = 0;
+  @override
+  Widget build(BuildContext context) {
+    final reg = context.watch<Registry>();
+    final mgr = context.watch<SessionManager>();
+    final s = widget.s;
+    final screens = [RemoteScreen(s), AppsScreen(s), FilesScreen(s), ShellScreen(s), SettingsScreen(s)];
+    return Scaffold(
+      appBar: AppBar(
+        title: DropdownButton<String>(
+          value: s.device.id, underline: const SizedBox.shrink(),
+          dropdownColor: Theme.of(context).colorScheme.surface,
+          items: reg.devices.map((d) => DropdownMenuItem(value: d.id, child: Text(d.name))).toList(),
+          onChanged: (id) { if (id != null) mgr.switchTo(id); },
+        ),
+        actions: [
+          ListenableBuilder(listenable: s, builder: (_, __) => Icon(Icons.circle, size: 14, color: switch (s.ssap.state) {
+            LinkState.ready => Colors.green, LinkState.pairing => Colors.orange, LinkState.standby => Colors.indigo,
+            LinkState.connecting => Colors.blueGrey, LinkState.offline => Colors.red,
+          })),
+          const SizedBox(width: 12),
+        ],
+      ),
+      body: IndexedStack(index: _tab, children: screens),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab, onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.settings_remote), label: tr('remote')),
+          NavigationDestination(icon: const Icon(Icons.apps), label: tr('apps')),
+          NavigationDestination(icon: const Icon(Icons.folder), label: tr('files')),
+          NavigationDestination(icon: const Icon(Icons.terminal), label: tr('shell')),
+          NavigationDestination(icon: const Icon(Icons.settings), label: tr('settings')),
+        ],
+      ),
+    );
+  }
+}

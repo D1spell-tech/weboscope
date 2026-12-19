@@ -1,0 +1,9 @@
+subprojects { p ->
+    def apply36 = {
+        if (p.hasProperty('android')) {
+            try { p.android.compileSdk = 36 } catch (Throwable ignored) {}
+            try { p.android.compileSdkVersion 36 } catch (Throwable ignored) {}
+        }
+    }
+    if (p.state.executed) { apply36() } else { p.afterEvaluate { apply36() } }
+}
