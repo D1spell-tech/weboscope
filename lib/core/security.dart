@@ -5,8 +5,6 @@ class SecurityPolicy {
     'internal',
     'usb', 'usb0', 'usb1', 'usb2', 'usb3', 'usb4', 'usb5',
     'usb6', 'usb7', 'usb8', 'usb9',
-    'external', 'external0', 'external1', 'external2', 'external3',
-    'sdcard', 'userdata',
   };
 
   static String normalizeDevicePath(String path) {

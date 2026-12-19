@@ -8,6 +8,8 @@ void main() {
       expect(SecurityPolicy.validateDevicePath('/media/internal/Movies', allowUnsafeMode: false), '/media/internal/Movies');
       expect(SecurityPolicy.validateDevicePath('/media/usb1/film.mkv', allowUnsafeMode: false), '/media/usb1/film.mkv');
       expect(SecurityPolicy.isSafeStoragePath('/media'), isTrue);
+      expect(SecurityPolicy.isSafeStoragePath('/media/userdata'), isFalse);
+      expect(SecurityPolicy.isSafeStoragePath('/media/cryptofs'), isFalse);
     });
 
     test('blocks system locations and path traversal in safe mode', () {
@@ -24,6 +26,7 @@ void main() {
       expect(SecurityPolicy.isAllowedStorageEntry('/media', 'internal', isDirectory: true, allowUnsafeMode: false), isTrue);
       expect(SecurityPolicy.isAllowedStorageEntry('/media', 'usb1', isDirectory: true, allowUnsafeMode: false), isTrue);
       expect(SecurityPolicy.isAllowedStorageEntry('/media', 'cryptofs', isDirectory: true, allowUnsafeMode: false), isFalse);
+      expect(SecurityPolicy.isAllowedStorageEntry('/media', 'userdata', isDirectory: true, allowUnsafeMode: false), isFalse);
       expect(SecurityPolicy.isAllowedStorageEntry('/media', 'internal', isDirectory: false, allowUnsafeMode: false), isFalse);
     });
   });

@@ -301,8 +301,9 @@ class DeviceSession extends ChangeNotifier {
   Future<List<FsEntry>> listDir(String path) async {
     final requestedPath = SecurityPolicy.validateDevicePath(path, allowUnsafeMode: registry.allowUnsafeMode);
     await ensureSsh();
-    final remotePath = await _guardRemotePath(requestedPath);
+    var remotePath = await _guardRemotePath(requestedPath);
     final sftp = await ssh.sftp();
+    remotePath = await _guardRemotePath(remotePath);
     final items = await sftp.listdir(remotePath);
     final out = <FsEntry>[];
     for (final it in items) {
@@ -324,7 +325,7 @@ class DeviceSession extends ChangeNotifier {
   Future<String> downloadFile(String remote, void Function(int) onProgress) async {
     final requestedPath = SecurityPolicy.validateDevicePath(remote, allowUnsafeMode: registry.allowUnsafeMode);
     await ensureSsh();
-    final remotePath = await _guardRemotePath(requestedPath);
+    var remotePath = await _guardRemotePath(requestedPath);
     final name = remotePath.split('/').last;
     if (name.isEmpty || name == '.' || name == '..') throw TvError('Некорректное имя файла');
     final docs = await getApplicationSupportDirectory();
@@ -332,6 +333,7 @@ class DeviceSession extends ChangeNotifier {
     await dir.create(recursive: true);
     final local = '${dir.path}/$name';
     final sftp = await ssh.sftp();
+    remotePath = await _guardRemotePath(remotePath);
     final sink = File(local).openWrite();
     await sftp.download(remotePath, sink, onProgress: onProgress, closeDestination: true);
     return local;
@@ -339,26 +341,27 @@ class DeviceSession extends ChangeNotifier {
   Future<void> uploadFile(File local, String remoteDir) async {
     final requestedPath = SecurityPolicy.validateDevicePath(remoteDir, allowUnsafeMode: registry.allowUnsafeMode);
     await ensureSsh();
-    final destination = await _guardRemotePath(requestedPath);
+    var destination = await _guardRemotePath(requestedPath);
     final name = local.uri.pathSegments.last;
     if (name.isEmpty || name == '.' || name == '..' || name.contains('/') ||
         name.contains(String.fromCharCode(92))) throw TvError('Некорректное имя локального файла');
-    final remote = destination == '/' ? '/' + name : destination + '/' + name;
     final sftp = await ssh.sftp();
+    destination = await _guardRemotePath(destination);
+    final remote = destination == '/' ? '/' + name : destination + '/' + name;
     final rf = await sftp.open(remote, mode: SftpFileOpenMode.create | SftpFileOpenMode.write | SftpFileOpenMode.truncate);
     await rf.writeBytes(await local.readAsBytes());
     await rf.close();
   }
   Future<void> deleteEntry(FsEntry e) async {
-    final requestedPath = SecurityPolicy.validateDevicePath(e.path, allowUnsafeMode: registry.allowUnsafeMode);
-    if (!registry.allowUnsafeMode && SecurityPolicy.isStorageRoot(requestedPath)) {
+    final requestedPath = SecurityPolicy.normalizeDevicePath(e.path);
+    await ensureSsh();
+    final path = await _guardRemotePath(requestedPath);
+    if (!registry.allowUnsafeMode && SecurityPolicy.isStorageRoot(path)) {
       throw TvError('Удаление корня хранилища запрещено в безопасном режиме');
     }
     if (!registry.allowUnsafeMode && e.dir) {
       throw TvError('Рекурсивное удаление папок доступно только в расширенном root-режиме');
     }
-    await ensureSsh();
-    final path = await _guardRemotePath(requestedPath);
     if (e.dir) {
       await ssh.run('rm -rf ' + _shellQuote(path));
     } else {
@@ -395,14 +398,16 @@ class DeviceSession extends ChangeNotifier {
     await launch('com.webos.app.photovideo');
   }
   Future<String> exec(String cmd) async {
-    SecurityPolicy.validateShellCommand(cmd, allowUnsafeMode: registry.allowUnsafeMode);
     await ensureSsh();
+    SecurityPolicy.validateShellCommand(cmd, allowUnsafeMode: registry.allowUnsafeMode);
     final commandPaths = SecurityPolicy.shellPathArguments(cmd, allowUnsafeMode: registry.allowUnsafeMode);
     for (final path in commandPaths) {
       final resolved = (await ssh.run('readlink -f ' + _shellQuote(path), stderr: false)).trim();
       if (resolved.isEmpty) throw TvError('Не удалось проверить путь: ' + path);
       SecurityPolicy.validateDevicePath(resolved, allowUnsafeMode: false);
     }
+    // Re-evaluate the mode after the awaited canonical-path checks.
+    SecurityPolicy.validateShellCommand(cmd, allowUnsafeMode: registry.allowUnsafeMode);
     final out = await ssh.run(cmd, timeout: const Duration(seconds: 30));
     final h = registry.shellHistory(device.id);
     h.remove(cmd); h.insert(0, cmd);
