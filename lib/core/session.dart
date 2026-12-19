@@ -290,12 +290,15 @@ class DeviceSession extends ChangeNotifier {
   }
 
   Future<String> _guardRemotePath(String path) async {
-    final normalized = SecurityPolicy.validateDevicePath(path, allowUnsafeMode: registry.allowUnsafeMode);
-    if (registry.allowUnsafeMode) return normalized;
+    final normalized = SecurityPolicy.normalizeDevicePath(path);
     final resolved = (await ssh.run('readlink -f ' + _shellQuote(normalized), stderr: false)).trim();
-    if (resolved.isEmpty) throw TvError('Не удалось проверить реальный путь на телевизоре');
-    SecurityPolicy.validateDevicePath(resolved, allowUnsafeMode: false);
-    return resolved;
+    // Read the current mode after the awaited remote check. If safe mode was
+    // enabled while the request was in flight, validate the canonical path.
+    if (!registry.allowUnsafeMode) {
+      if (resolved.isEmpty) throw TvError('Не удалось проверить реальный путь на телевизоре');
+      return SecurityPolicy.validateDevicePath(resolved, allowUnsafeMode: false);
+    }
+    return resolved.isEmpty ? normalized : resolved;
   }
 
   Future<List<FsEntry>> listDir(String path) async {
@@ -366,7 +369,8 @@ class DeviceSession extends ChangeNotifier {
       await ssh.run('rm -rf ' + _shellQuote(path));
     } else {
       final sftp = await ssh.sftp();
-      await sftp.remove(path);
+      final verifiedPath = await _guardRemotePath(path);
+      await sftp.remove(verifiedPath);
     }
   }
 
@@ -408,6 +412,15 @@ class DeviceSession extends ChangeNotifier {
     }
     // Re-evaluate the mode after the awaited canonical-path checks.
     SecurityPolicy.validateShellCommand(cmd, allowUnsafeMode: registry.allowUnsafeMode);
+    if (!registry.allowUnsafeMode) {
+      final finalPaths = SecurityPolicy.shellPathArguments(cmd, allowUnsafeMode: false);
+      for (final path in finalPaths) {
+        final resolved = (await ssh.run('readlink -f ' + _shellQuote(path), stderr: false)).trim();
+        if (resolved.isEmpty) throw TvError('Не удалось проверить путь: ' + path);
+        SecurityPolicy.validateDevicePath(resolved, allowUnsafeMode: false);
+      }
+      SecurityPolicy.validateShellCommand(cmd, allowUnsafeMode: registry.allowUnsafeMode);
+    }
     final out = await ssh.run(cmd, timeout: const Duration(seconds: 30));
     final h = registry.shellHistory(device.id);
     h.remove(cmd); h.insert(0, cmd);

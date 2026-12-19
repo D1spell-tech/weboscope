@@ -10,6 +10,8 @@ void main() {
       expect(SecurityPolicy.isSafeStoragePath('/media'), isTrue);
       expect(SecurityPolicy.isSafeStoragePath('/media/userdata'), isFalse);
       expect(SecurityPolicy.isSafeStoragePath('/media/cryptofs'), isFalse);
+      expect(SecurityPolicy.isSafeStoragePath('/media/external0'), isFalse);
+      expect(SecurityPolicy.isSafeStoragePath('/media/sdcard'), isFalse);
     });
 
     test('blocks system locations and path traversal in safe mode', () {
