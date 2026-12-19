@@ -1,15 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:pointycastle/digests/sha256.dart';
 import 'models.dart';
 import 'net.dart';
 import 'ssap.dart';
 import 'ssh.dart';
 import 'store.dart';
 import 'security.dart';
+import 'ipk.dart';
+import 'firmware.dart';
 
 String _shellQuote(String value) => "'" + value.replaceAll("'", r"'\''") + "'";
 
@@ -62,13 +66,7 @@ class DeviceSession extends ChangeNotifier {
     c['listApps'] = await ssap.probe('com.webos.applicationManager/listApps');
     c['launcher'] = await ssap.probe('system.launcher/getAppState', {'id': 'com.webos.app.home'});
     c['pointer'] = await ssap.probe('com.webos.service.networkinput/getPointerInputSocket');
-    try {
-      final r = await ssap.request('system/getSystemInfo');
-      final model = r['modelName']?.toString();
-      if (model != null && model.isNotEmpty) device.model = model;
-      final firmware = r['firmwareVersion']?.toString();
-      if (firmware != null && firmware.isNotEmpty) device.firmware = firmware;
-    } catch (_) {}
+    await _refreshSystemInfoOverSsap();
     probed = true;
     await registry.save();
     notifyListeners();
@@ -101,33 +99,104 @@ class DeviceSession extends ChangeNotifier {
     }
     notifyListeners();
   }
+  Future<void> _applyDeviceInfo({String? model, String? firmware}) async {
+    var changed = false;
+    if (model != null && model.isNotEmpty && device.model != model) {
+      device.model = model;
+      changed = true;
+    }
+    if (firmware != null && firmware.isNotEmpty && device.firmware != firmware) {
+      device.firmware = firmware;
+      changed = true;
+    } else if (firmware == null && (device.firmware?.startsWith('webOS ') ?? false)) {
+      // Older builds stored sdkVersion under the firmware label. Clear that
+      // misleading value when no real firmware version can be confirmed.
+      device.firmware = null;
+      changed = true;
+    }
+    if (changed) {
+      await registry.save();
+      notifyListeners();
+    }
+  }
+
+  Future<void> _refreshSystemInfoOverSsap() async {
+    String? model;
+    String? firmware;
+    try {
+      final info = await ssap.request(
+        'com.webos.service.tv.systemproperty/getSystemInfo',
+        {'keys': ['modelName', 'firmwareVersion', 'sdkVersion']},
+      );
+      model = modelNameFromSystemInfo(info);
+      firmware = firmwareVersionFromSystemInfo(info);
+      Log.i('device-info', 'SSAP systemproperty for ' + device.ip +
+          ': model=' + (model ?? '?') + ', firmware=' + (firmware ?? '?'));
+    } catch (e) {
+      Log.e('device-info', 'SSAP systemproperty failed for ' + device.ip + ': ' + e.toString());
+    }
+
+    if (firmware == null || model == null) {
+      try {
+        final sw = await ssap.request('com.webos.service.update/getCurrentSWInformation');
+        model ??= modelNameFromSystemInfo(sw);
+        firmware ??= firmwareVersionFromSystemInfo(sw);
+        Log.i('device-info', 'SSAP update service for ' + device.ip +
+            ': model=' + (model ?? '?') + ', firmware=' + (firmware ?? '?'));
+      } catch (e) {
+        Log.e('device-info', 'SSAP update service failed for ' + device.ip + ': ' + e.toString());
+      }
+    }
+    await _applyDeviceInfo(model: model, firmware: firmware);
+  }
+
   Future<void> _refreshSystemInfoOverSsh() async {
+    String? model;
+    String? firmware;
     try {
       final info = await ssh.luna(
         'com.webos.service.tv.systemproperty/getSystemInfo',
         {'keys': ['modelName', 'firmwareVersion', 'sdkVersion']},
       );
-      final model = info['modelName']?.toString();
-      final firmware = info['firmwareVersion']?.toString();
-      final sdk = info['sdkVersion']?.toString();
-      var changed = false;
-      if (model != null && model.isNotEmpty && device.model != model) {
-        device.model = model;
-        changed = true;
-      }
-      final version = firmware != null && firmware.isNotEmpty
-          ? firmware
-          : (sdk != null && sdk.isNotEmpty ? 'webOS ' + sdk : null);
-      if (version != null && device.firmware != version) {
-        device.firmware = version;
-        changed = true;
-      }
-      if (changed) {
-        await registry.save();
-        notifyListeners();
-      }
+      model = modelNameFromSystemInfo(info);
+      firmware = firmwareVersionFromSystemInfo(info);
+      Log.i('device-info', 'SSH systemproperty for ' + device.ip +
+          ': model=' + (model ?? '?') + ', firmware=' + (firmware ?? '?'));
     } catch (e) {
-      Log.e('device-info', 'Could not query webOS version for ' + device.ip + ': ' + e.toString());
+      Log.e('device-info', 'SSH systemproperty failed for ' + device.ip + ': ' + e.toString());
+    }
+
+    if (firmware == null || model == null) {
+      try {
+        final sw = await ssh.luna('com.webos.service.update/getCurrentSWInformation', {});
+        model ??= modelNameFromSystemInfo(sw);
+        firmware ??= firmwareVersionFromSystemInfo(sw);
+        Log.i('device-info', 'SSH update service for ' + device.ip +
+            ': model=' + (model ?? '?') + ', firmware=' + (firmware ?? '?'));
+      } catch (e) {
+        Log.e('device-info', 'SSH update service failed for ' + device.ip + ': ' + e.toString());
+      }
+    }
+    await _applyDeviceInfo(model: model, firmware: firmware);
+  }
+
+  Future<void> refreshDeviceInfo() async {
+    await _refreshSystemInfoOverSsap();
+    if (device.model == null ||
+        device.firmware == null ||
+        (device.firmware?.startsWith('webOS ') ?? false)) {
+      try {
+        await ensureSsh();
+        await _refreshSystemInfoOverSsh();
+      } catch (e) {
+        Log.e('device-info', 'Manual device-info refresh failed for ' + device.ip + ': ' + e.toString());
+      }
+    }
+    if (device.firmware == null || (device.firmware?.startsWith('webOS ') ?? false)) {
+      throw TvError(
+        'Телевизор не вернул firmwareVersion или major_ver/minor_ver. '
+        'Проверьте Settings → General → TV Information и экспортируйте журнал Weboscope.',
+      );
     }
   }
 
@@ -181,29 +250,105 @@ class DeviceSession extends ChangeNotifier {
   }
 
   Future<void> refreshApps() async {
-    final list = <AppInfo>[];
-    try {
-      if (device.caps['launchPoints'] != false) {
-        final r = await ssap.request('com.webos.applicationManager/listLaunchPoints');
-        for (final a in (r['launchPoints'] as List? ?? [])) {
-          final m = (a as Map).cast<String, dynamic>();
-          list.add(AppInfo(m['id'].toString(), m['title']?.toString() ?? m['id'].toString()));
-        }
-      } else if (device.caps['listApps'] == true) {
-        final r = await ssap.request('com.webos.applicationManager/listApps');
-        for (final a in (r['apps'] as List? ?? [])) {
-          final m = (a as Map).cast<String, dynamic>();
-          list.add(AppInfo(m['id'].toString(), m['title']?.toString() ?? m['id'].toString()));
-        }
-      }
-    } catch (_) {}
-    if (list.isEmpty && sshOk) {
-      final out = await ssh.run(r'for d in /usr/palm/applications /media/cryptofs/apps/usr/palm/applications; do ls "$d" 2>/dev/null; done', stderr: false);
-      for (final id in out.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty)) { list.add(AppInfo(id, id)); }
+    final byId = <String, AppInfo>{};
+
+    bool? parseSamBool(dynamic value) {
+      if (value is bool) return value;
+      final normalized = value?.toString().toLowerCase().trim();
+      if (normalized == 'true' || normalized == '1' || normalized == 'yes') return true;
+      if (normalized == 'false' || normalized == '0' || normalized == 'no') return false;
+      return null;
     }
-    list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-    apps = list; notifyListeners();
+
+    void addInstalledRows(dynamic value) {
+      if (value is! List) return;
+      for (final raw in value) {
+        if (raw is! Map) continue;
+        final row = raw.cast<String, dynamic>();
+        final id = row['id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        final title = row['title']?.toString();
+        byId[id] = AppInfo(
+          id,
+          title == null || title.isEmpty ? id : title,
+          removable: parseSamBool(row['removable'] ?? row['isRemovable']) ?? byId[id]?.removable,
+          systemApp: parseSamBool(row['systemApp'] ?? row['isSystem']) ?? byId[id]?.systemApp,
+          folderPath: row['folderPath']?.toString() ?? byId[id]?.folderPath,
+          version: row['version']?.toString() ?? byId[id]?.version,
+        );
+      }
+    }
+
+    try {
+      final response = await ssap.request('com.webos.applicationManager/listApps');
+      addInstalledRows(response['apps']);
+    } catch (e) {
+      Log.e('apps', 'SSAP listApps failed for ' + device.ip + ': ' + e.toString());
+    }
+
+    // Root Luna may expose richer SAM metadata than SSAP on legacy TVs.
+    // Merge it when the initial response contains no removability metadata.
+    final hasRemovalMetadata = byId.values.any(
+      (app) => app.removable != null || app.systemApp != null || app.folderPath != null,
+    );
+    if (sshOk && (byId.isEmpty || !hasRemovalMetadata)) {
+      try {
+        final response = await ssh.luna('com.webos.applicationManager/listApps', {});
+        final rows = response['apps'];
+        if (rows is List && rows.isNotEmpty) {
+          addInstalledRows(rows);
+        }
+      } catch (e) {
+        Log.e('apps', 'SSH listApps failed for ' + device.ip + ': ' + e.toString());
+      }
+    }
+
+    // listLaunchPoints is only the Home-screen list; merge friendly names
+    // without losing removability/systemApp metadata from listApps.
+    try {
+      final response = await ssap.request('com.webos.applicationManager/listLaunchPoints');
+      for (final raw in (response['launchPoints'] as List? ?? const [])) {
+        if (raw is! Map) continue;
+        final row = raw.cast<String, dynamic>();
+        final id = row['id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        final current = byId[id];
+        final title = row['title']?.toString();
+        byId[id] = AppInfo(
+          id,
+          title == null || title.isEmpty ? current?.title ?? id : title,
+          removable: current?.removable,
+          systemApp: current?.systemApp,
+          folderPath: current?.folderPath,
+          version: current?.version,
+        );
+      }
+    } catch (e) {
+      Log.e('apps', 'listLaunchPoints failed for ' + device.ip + ': ' + e.toString());
+    }
+
+    // Older firmware may not implement listApps. Keep a display-only scan;
+    // without SAM metadata those entries are not safe uninstall candidates.
+    if (byId.isEmpty && sshOk) {
+      try {
+        final out = await ssh.run(
+          r'for d in /usr/palm/applications /mnt/otncabi/usr/palm/applications /media/cryptofs/apps/usr/palm/applications /media/developer/apps/usr/palm/applications; do ls "$d" 2>/dev/null; done',
+          stderr: false,
+        );
+        for (final id in out.split('\n').map((e) => e.trim()).where((e) =>
+            RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(e))) {
+          byId.putIfAbsent(id, () => AppInfo(id, id));
+        }
+      } catch (e) {
+        Log.e('apps', 'Filesystem app scan failed for ' + device.ip + ': ' + e.toString());
+      }
+    }
+
+    apps = byId.values.toList()
+      ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    notifyListeners();
   }
+
   Future<void> launch(String id) async {
     if (device.caps['launcher'] != false) {
       try { await ssap.request('system.launcher/launch', {'id': id}); return; } catch (_) {}
@@ -220,20 +365,77 @@ class DeviceSession extends ChangeNotifier {
   }
   Future<void> uninstall(String id) async {
     if (!RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(id)) {
-      throw TvError('Некорректный идентификатор приложения: $id');
+      throw TvError('Некорректный идентификатор приложения: ' + id);
     }
-    final systemNamespace = id.startsWith('com.webos.') ||
+    if (protectedIds.contains(id) ||
+        id.startsWith('com.webos.') ||
         id.startsWith('com.palm.') ||
-        id.startsWith('com.lge.');
-    if (protectedIds.contains(id) || systemNamespace) {
-      throw TvError('Удаление системных приложений запрещено: $id');
+        id.startsWith('com.lge.')) {
+      throw TvError('Удаление системных приложений запрещено: ' + id);
     }
-    if (!apps.any((app) => app.id == id)) {
-      throw TvError('Приложение отсутствует в текущем списке. Обновите список приложений.');
+
+    AppInfo? target;
+    for (final app in apps) {
+      if (app.id == id) {
+        target = app;
+        break;
+      }
     }
+    if (target == null) {
+      throw TvError('Приложение отсутствует в полном списке установленных приложений. Обновите список.');
+    }
+    if (!target.canUninstall) {
+      throw TvError(
+        'Телевизор не подтвердил, что ' + id + ' является удаляемым пользовательским приложением. '
+        'Системные и неизвестные пакеты не удаляются.',
+      );
+    }
+
     await ensureSsh();
-    await ssh.luna('com.webos.appInstallService/remove', {'id': id});
+    var completed = false;
+    try {
+      final installPath = target.folderPath ?? '';
+      final removeUri = installPath.startsWith('/media/developer/apps/usr/palm/applications/')
+          ? 'com.webos.appInstallService/dev/remove'
+          : 'com.webos.appInstallService/remove';
+      await for (final message in ssh
+          .lunaSubscribe(removeUri, {
+            'id': id,
+            'subscribe': true,
+          })
+          .timeout(const Duration(minutes: 2))) {
+        if (message['returnValue'] == false) {
+          final reason = message['errorText']?.toString() ??
+              message['details']?.toString() ??
+              'appInstallService отклонил удаление';
+          throw TvError('Не удалось удалить ' + id + ': ' + reason);
+        }
+        final status = (message['statusValue'] as num?)?.toInt();
+        final details = message['details'] is Map
+            ? (message['details'] as Map).cast<String, dynamic>()
+            : const <String, dynamic>{};
+        if (status == 31) {
+          completed = true;
+          break;
+        }
+        if (status == 25) {
+          final reason = details['reason']?.toString() ??
+              details['errorText']?.toString() ??
+              details['errorCode']?.toString() ??
+              'ошибка appInstallService';
+          throw TvError('Удаление ' + id + ' завершилось ошибкой: ' + reason);
+        }
+      }
+    } on TimeoutException {
+      throw TvError('Телевизор не подтвердил завершение удаления ' + id + ' за 2 минуты');
+    }
+
+    if (!completed) {
+      throw TvError('Поток удаления ' + id + ' завершился без статуса успешного удаления (31)');
+    }
+    await refreshApps();
   }
+
   Future<void> _alertLuna(String uri, Map<String, dynamic> params) async {
     final luna = 'luna://$uri';
     final r = await ssap.request('system.notifications/createAlert', {
@@ -245,33 +447,231 @@ class DeviceSession extends ChangeNotifier {
     if (alertId != null) { await ssap.request('system.notifications/closeAlert', {'alertId': alertId}); }
   }
 
-  Future<void> installIpk(File file, void Function(String) onStatus) async {
+  Future<void> installIpk(
+    Uint8List bytes,
+    String originalName,
+    void Function(String) onStatus,
+  ) async {
+    if (bytes.isEmpty) throw TvError('IPK-файл пустой');
+    if (bytes.length > 250 * 1024 * 1024) {
+      throw TvError('Размер IPK превышает допустимый лимит 250 МБ');
+    }
     await ensureSsh();
-    final base = file.uri.pathSegments.last;
-    final id = base.replaceAll(RegExp(r'\.ipk$', caseSensitive: false), '').replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '.');
-    final remote = '/tmp/weboscope_$base';
-    onStatus('Загрузка $base на ТВ...');
+
+    onStatus('Чтение метаданных IPK...');
+    final packageId = readIpkPackageId(bytes);
+    if (packageId.startsWith('com.webos.') ||
+        packageId.startsWith('com.palm.') ||
+        packageId.startsWith('com.lge.') ||
+        protectedIds.contains(packageId)) {
+      throw TvError('Установка поверх системного пакета запрещена: ' + packageId);
+    }
+    for (final app in apps) {
+      if (app.id == packageId && app.systemApp == true) {
+        throw TvError('Пакет ' + packageId + ' отмечен телевизором как системный. Обновление заблокировано.');
+      }
+    }
+
+    final safeName = 'weboscope_' + DateTime.now().microsecondsSinceEpoch.toString() + '.ipk';
+    final remotePath = '/tmp/' + safeName;
+    final pidFile = '/tmp/weboscope-ipk-httpd.pid';
+    onStatus('Загрузка ' + originalName + ' на телевизор...');
     final sftp = await ssh.sftp();
-    final rf = await sftp.open(remote, mode: SftpFileOpenMode.create | SftpFileOpenMode.write | SftpFileOpenMode.truncate);
-    await rf.writeBytes(await file.readAsBytes());
-    await rf.close();
-    onStatus('Установка $id...');
-    var confirmed = false;
+    final remoteFile = await sftp.open(
+      remotePath,
+      mode: SftpFileOpenMode.create |
+          SftpFileOpenMode.write |
+          SftpFileOpenMode.truncate,
+    );
+    await remoteFile.writeBytes(bytes);
+    await remoteFile.close();
+
     try {
-      await for (final m in ssh.lunaSubscribe('com.webos.appInstallService/dev/install',
-          {'id': id, 'ipkUrl': remote, 'subscribe': true})) {
-        if (m['returnValue'] == false) throw TvError(m['errorText']?.toString() ?? 'install error');
-        final state = m['state']?.toString() ?? '';
-        final prog = m['progress'];
-        onStatus('$state ${prog != null ? "$prog%" : ""}');
-        if (state == 'installed' || state == 'Installed') { confirmed = true; onStatus('Установлено'); break; }
-        if (state.contains('fail') || state.contains('Fail')) throw TvError('Установка не удалась: $state');
+      var hbcReady = false;
+      const hbcServiceDir = '/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service';
+      try {
+        await ssh.run(
+          'test -x ' + _shellQuote(hbcServiceDir + '/elevate-service') +
+          ' && ' + _shellQuote(hbcServiceDir + '/elevate-service'),
+          timeout: const Duration(seconds: 15),
+          stderr: false,
+        );
+        await Future.delayed(const Duration(milliseconds: 700));
+        hbcReady = true;
+      } catch (e) {
+        Log.i('ipk', 'Homebrew Channel elevation unavailable; will try Developer Mode: ' + e.toString());
+      }
+
+      var installed = false;
+      if (hbcReady) {
+        onStatus('Homebrew Channel: запуск привилегированного установщика...');
+        installed = await _installIpkViaHomebrew(
+          remoteName: safeName,
+          packageId: packageId,
+          bytes: bytes,
+          pidFile: pidFile,
+          onStatus: onStatus,
+        );
+      }
+
+      if (!installed) {
+        onStatus('Установка через webOS Developer Mode...');
+        await _installIpkViaDeveloperMode(
+          remotePath: remotePath,
+          packageId: packageId,
+          onStatus: onStatus,
+        );
       }
     } finally {
-      try { await ssh.run('rm -f ${_shellQuote(remote)}', stderr: false); } catch (_) {}
+      try {
+        await ssh.run('rm -f ' + _shellQuote(remotePath), stderr: false);
+      } catch (_) {}
+      try {
+        await ssh.run(
+          'pid=$(cat ' + _shellQuote(pidFile) + ' 2>/dev/null || true); ' +
+          'case "$pid" in ""|*[!0-9]*) ;; *) kill "$pid" 2>/dev/null || true ;; esac; ' +
+          'rm -f ' + _shellQuote(pidFile),
+          stderr: false,
+        );
+      } catch (_) {}
     }
-    if (!confirmed) throw TvError('Установка завершилась без подтверждения от ТВ');
+
     await refreshApps();
+    onStatus('Установлено: ' + packageId);
+  }
+
+  Future<bool> _installIpkViaHomebrew({
+    required String remoteName,
+    required String packageId,
+    required Uint8List bytes,
+    required String pidFile,
+    required void Function(String) onStatus,
+  }) async {
+    final port = 18000 + (DateTime.now().microsecondsSinceEpoch % 20000);
+    try {
+      await ssh.run(
+        'busybox httpd -f -p 127.0.0.1:$port -h /tmp >/dev/null 2>&1 </dev/null & ' +
+        'pid=\$!; echo "\$pid" > ' + _shellQuote(pidFile) +
+        '; sleep 1; kill -0 "\$pid"',
+        timeout: const Duration(seconds: 8),
+        stderr: false,
+      );
+    } catch (e) {
+      Log.e('ipk', 'Could not start local IPK server: ' + e.toString());
+      return false;
+    }
+
+    final hash = SHA256Digest()
+        .process(bytes)
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    final url = 'http://127.0.0.1:$port/' + remoteName;
+    var accepted = false;
+    var finished = false;
+    try {
+      await for (final message in ssh
+          .lunaSubscribe('org.webosbrew.hbchannel.service/install', {
+            'id': packageId,
+            'ipkUrl': url,
+            'ipkHash': hash,
+            'subscribe': true,
+          })
+          .timeout(const Duration(minutes: 3))) {
+        if (message['returnValue'] == false) {
+          final reason = message['errorText']?.toString() ??
+              'Homebrew Channel отклонил IPK';
+          if (!accepted) {
+            Log.i('ipk', 'HBC installer unavailable for ' + packageId + ': ' + reason);
+            return false;
+          }
+          throw TvError('Homebrew Channel не установил ' + packageId + ': ' + reason);
+        }
+        if (message['subscribed'] == true || message['statusText'] != null) {
+          accepted = true;
+        }
+        final status = message['statusText']?.toString();
+        final progress = message['progress'];
+        if (status != null && status.isNotEmpty) {
+          onStatus(progress == null ? status : status + ' (' + progress.toString() + '%)');
+        }
+        if (message['finished'] == true) {
+          finished = true;
+          break;
+        }
+        if (message['errorText'] != null) {
+          if (!accepted) return false;
+          throw TvError(message['errorText'].toString());
+        }
+      }
+    } on TimeoutException {
+      if (!accepted) return false;
+      throw TvError('Homebrew Channel не завершил установку ' + packageId + ' за 3 минуты');
+    } catch (e) {
+      if (!accepted) {
+        Log.e('ipk', 'HBC installer endpoint unavailable: ' + e.toString());
+        return false;
+      }
+      rethrow;
+    }
+    if (!finished && !accepted) return false;
+    if (!finished) {
+      throw TvError('Homebrew Channel завершил поток без подтверждения finished=true');
+    }
+    return true;
+  }
+
+  Future<void> _installIpkViaDeveloperMode({
+    required String remotePath,
+    required String packageId,
+    required void Function(String) onStatus,
+  }) async {
+    var finished = false;
+    try {
+      await for (final message in ssh
+          .lunaSubscribe('com.webos.appInstallService/dev/install', {
+            'id': packageId,
+            'ipkUrl': remotePath,
+            'subscribe': true,
+          })
+          .timeout(const Duration(minutes: 3))) {
+        if (message['returnValue'] == false) {
+          final reason = message['errorText']?.toString() ??
+              'webOS installer отклонил IPK';
+          throw TvError(
+            'Не удалось запустить установку: ' + reason +
+            '. Если Developer Mode истёк, включите его снова.',
+          );
+        }
+        final status = (message['statusValue'] as num?)?.toInt();
+        final details = message['details'] is Map
+            ? (message['details'] as Map).cast<String, dynamic>()
+            : const <String, dynamic>{};
+        final state = details['state']?.toString();
+        final progress = details['progress'];
+        onStatus(
+          state == null
+              ? 'webOS installer: статус ' + (status?.toString() ?? 'ожидание')
+              : (progress == null ? state : state + ' (' + progress.toString() + '%)'),
+        );
+        if (status == 30) {
+          finished = true;
+          break;
+        }
+        if (status == 22 || status == 23 || status == 24) {
+          final reason = details['reason']?.toString() ??
+              details['errorText']?.toString() ??
+              details['errorCode']?.toString() ??
+              state ??
+              'status ' + status.toString();
+          throw TvError('Установка ' + packageId + ' завершилась ошибкой: ' + reason);
+        }
+      }
+    } on TimeoutException {
+      throw TvError('webOS installer не завершил установку ' + packageId + ' за 3 минуты');
+    }
+    if (!finished) {
+      throw TvError('webOS installer закрыл поток без статуса успешной установки (30)');
+    }
   }
 
   Future<Uint8List> screenshot() async {
@@ -428,103 +828,6 @@ class DeviceSession extends ChangeNotifier {
     return out;
   }
 
-  static const _blockDir = '/var/preferences/com.webos.applicationManager/blockedSystemAppList';
-  Future<String> _blockFile() async {
-    final out = await ssh.run('ls $_blockDir/*.json 2>/dev/null | head -n1', stderr: false);
-    final t = out.trim();
-    return t.isEmpty ? '$_blockDir/USA.json' : t;
-  }
-  Future<Set<String>> _readBlockList(String file) async {
-    final out = await ssh.run('cat "$file" 2>/dev/null', stderr: false);
-    try {
-      final decoded = jsonDecode(out);
-      if (decoded is Map && decoded['blocked_system_applist'] is List) {
-        return (decoded['blocked_system_applist'] as List).map((v) => v.toString()).toSet();
-      }
-    } catch (_) {}
-    return {};
-  }
-  Future<void> _writeBlockList(String file, Set<String> ids) async {
-    await ssh.run('mkdir -p "$_blockDir" /var/lib/weboscope');
-    await ssh.run('[ -f /var/lib/weboscope/blocklist.orig.json ] || cp "$file" /var/lib/weboscope/blocklist.orig.json 2>/dev/null; true');
-    final currentText = await ssh.run('cat "$file" 2>/dev/null', stderr: false);
-    final document = <String, dynamic>{};
-    try {
-      final decoded = jsonDecode(currentText);
-      if (decoded is Map) document.addAll(decoded.cast<String, dynamic>());
-    } catch (_) {}
-    document['blocked_system_applist'] = ids.toList();
-    final sftp = await ssh.sftp();
-    final tmp = await sftp.open('$file.tmp', mode: SftpFileOpenMode.create | SftpFileOpenMode.write | SftpFileOpenMode.truncate);
-    await tmp.writeBytes(Uint8List.fromList(utf8.encode(jsonEncode(document))));
-    await tmp.close();
-    await ssh.run('mv -f "$file.tmp" "$file"');
-  }
-  bool _isProtectedAppId(String id) =>
-      protectedIds.contains(id) || id.startsWith('com.webos.') ||
-      id.startsWith('com.palm.') || id.startsWith('com.lge.');
-
-  Future<List<DebloatApp>> debloatApps() async {
-    await ensureSsh();
-    final out = await ssh.run(
-      r'for d in /usr/palm/applications /media/system/apps/usr/palm/applications /media/cryptofs/apps/usr/palm/applications; do ls "$d" 2>/dev/null; done',
-      stderr: false,
-    );
-    final ids = out.split('\n').map((e) => e.trim()).where((e) =>
-      RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(e)).toSet();
-    for (final app in apps) {
-      if (RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(app.id)) ids.add(app.id);
-    }
-    final hidden = await _readBlockList(await _blockFile());
-    final journal = registry.journal(device.id);
-    final managed = ((journal['hidden'] as List?) ?? []).map((e) => e.toString()).toSet();
-    final titles = {for (final app in apps) app.id: app.title};
-    return ids.map((id) => DebloatApp(
-      id, titles[id] ?? id, hidden.contains(id), _isProtectedAppId(id),
-      managedByApp: managed.contains(id),
-    )).toList()
-      ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-  }
-
-  Future<void> hideApps(List<String> ids) async {
-    await ensureSsh();
-    final safeIds = ids.where((id) =>
-      RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(id) && !_isProtectedAppId(id)).toSet();
-    if (safeIds.isEmpty) return;
-    final file = await _blockFile();
-    final current = await _readBlockList(file)..addAll(safeIds);
-    await _writeBlockList(file, current);
-    final journal = registry.journal(device.id);
-    final managed = ((journal['hidden'] as List?) ?? []).map((e) => e.toString()).toSet()..addAll(safeIds);
-    journal['hidden'] = managed.toList();
-    await registry.setJournal(device.id, journal);
-  }
-
-  Future<void> showApps(List<String> ids) async {
-    await ensureSsh();
-    final journal = registry.journal(device.id);
-    final managed = ((journal['hidden'] as List?) ?? []).map((e) => e.toString()).toSet();
-    final selected = ids.toSet().intersection(managed);
-    if (selected.isEmpty) return;
-    final file = await _blockFile();
-    final current = await _readBlockList(file)..removeAll(selected);
-    await _writeBlockList(file, current);
-    managed.removeAll(selected);
-    journal['hidden'] = managed.toList();
-    await registry.setJournal(device.id, journal);
-  }
-
-  Future<void> restoreAll() async {
-    await ensureSsh();
-    final journal = registry.journal(device.id);
-    final managed = ((journal['hidden'] as List?) ?? []).map((e) => e.toString()).toSet();
-    if (managed.isEmpty) return;
-    final file = await _blockFile();
-    final current = await _readBlockList(file)..removeAll(managed);
-    await _writeBlockList(file, current);
-    journal['hidden'] = <String>[];
-    await registry.setJournal(device.id, journal);
-  }
   static const _promoKeys = [
     ['general', 'homePromotion'], ['option', 'livePlus'], ['other', 'contentRecommendation'],
   ];

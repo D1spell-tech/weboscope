@@ -178,6 +178,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ]))),
       Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('${tr('model')}: ${s.device.model ?? "?"}  ${tr('firmware')}: ${s.device.firmware ?? "?"}'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () async {
+              try {
+                await s.refreshDeviceInfo();
+                if (context.mounted) snack(context, tr('device_info_refreshed'));
+              } catch (error) {
+                if (context.mounted) snack(context, error.toString());
+              }
+            },
+            icon: const Icon(Icons.refresh, size: 17),
+            label: Text(tr('refresh_device_info')),
+          ),
+        ),
         Text('${tr('ssh')}: ${s.sshOk ? tr('connected') : "${tr('no')} (${s.sshError ?? ""})"}'),
         const SizedBox(height: 8),
         Text(tr('caps')),

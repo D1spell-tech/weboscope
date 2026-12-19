@@ -10,11 +10,11 @@ An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, file
 - **Apps**: list, launch/stop, uninstall user apps, install IPK
 - **Files**: SFTP browser, upload/download/delete, open media on TV
 - **Shell**: default read-only command allowlist; unrestricted root shell is hidden in advanced settings
-- **Debloat**: reversible launcher hiding (does not uninstall apps), per-app restore, protected system apps
+- **Debloat**: curated catalogue of optional third-party apps; removes only packages the TV marks removable; system apps are protected
 - **SSH key auth**: generate keys on phone or import an existing PEM/OpenSSH private key, including encrypted keys with a passphrase
 - **Discovery**: SSDP, Wake-on-LAN, RU/EN localization
 
-## Security
+## Debloat\n\nDebloat uses a curated catalogue of common webOS app IDs and matches it against the TV's full `listApps` response. A package is selectable only when the TV reports `removable=true` and does not mark it as a system app. Built-in LG apps and packages with unknown removability stay locked.\n\n## Security
 
 Safe mode is enabled by default: the shell accepts a limited read-only command allowlist, shell operators and redirections are rejected, and the file browser is restricted to internal storage and USB. Symbolic links are not followed, and recursive directory deletion is disabled.
 

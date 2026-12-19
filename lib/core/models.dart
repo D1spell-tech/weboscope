@@ -38,7 +38,36 @@ class TvDevice {
       );
 }
 
-class AppInfo { final String id, title; AppInfo(this.id, this.title); }
+class AppInfo {
+  final String id;
+  final String title;
+  final bool? removable;
+  final bool? systemApp;
+  final String? folderPath;
+  final String? version;
+
+  AppInfo(
+    this.id,
+    this.title, {
+    this.removable,
+    this.systemApp,
+    this.folderPath,
+    this.version,
+  });
+
+  bool get canUninstall {
+    if (systemApp == true ||
+        removable == false ||
+        id.startsWith('com.webos.') ||
+        id.startsWith('com.palm.') ||
+        id.startsWith('com.lge.')) {
+      return false;
+    }
+    // Never infer removability from an install path: cryptofs can also
+    // contain preloaded/system apps. Require the TV's explicit SAM flag.
+    return removable == true;
+  }
+}
 class FsEntry {
   final String name, path; final bool dir; final int size;
   FsEntry(this.name, this.path, this.dir, this.size);

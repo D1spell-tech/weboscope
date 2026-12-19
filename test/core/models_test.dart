@@ -29,6 +29,45 @@ void main() {
     });
   });
 
+  group('AppInfo removal safety', () {
+    test('requires an explicit removable flag from the TV', () {
+      expect(
+        AppInfo('netflix', 'Netflix', removable: true, systemApp: false).canUninstall,
+        isTrue,
+      );
+      expect(
+        AppInfo('unknown', 'Unknown', removable: null, systemApp: false).canUninstall,
+        isFalse,
+      );
+      expect(
+        AppInfo(
+          'org.example.homebrew',
+          'Homebrew app',
+          folderPath: '/media/developer/apps/usr/palm/applications/org.example.homebrew',
+        ).canUninstall,
+        isFalse,
+      );
+    });
+
+    test('protects system apps even if SAM reports them removable', () {
+      for (final id in [
+        'com.webos.app.livetv',
+        'com.palm.app.settings',
+        'com.lge.app.update',
+      ]) {
+        expect(
+          AppInfo(id, id, removable: true, systemApp: false).canUninstall,
+          isFalse,
+          reason: id,
+        );
+      }
+      expect(
+        AppInfo('org.webosbrew.hbchannel', 'Homebrew Channel', removable: true, systemApp: true).canUninstall,
+        isFalse,
+      );
+    });
+  });
+
   group('TvDevice firmware detection', () {
     test('identifies webOS generations below 4 as legacy', () {
       expect(

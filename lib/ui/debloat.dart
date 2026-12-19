@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/debloat_catalog.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
@@ -12,15 +13,18 @@ class DebloatScreen extends StatefulWidget {
 }
 
 class _DebloatScreenState extends State<DebloatScreen> {
-  late Future<List<DebloatApp>> _future;
+  late Future<void> _load;
   final _search = TextEditingController();
   final _selected = <String>{};
   String _query = '';
+  String _category = 'all';
+  bool _busy = false;
+  String? _progress;
 
   @override
   void initState() {
     super.initState();
-    _future = widget.s.debloatApps();
+    _load = widget.s.refreshApps();
   }
 
   @override
@@ -33,29 +37,71 @@ class _DebloatScreenState extends State<DebloatScreen> {
     if (!mounted) return;
     setState(() {
       _selected.clear();
-      _future = widget.s.debloatApps();
+      _load = widget.s.refreshApps();
     });
   }
 
-  Future<void> _hideSelected(List<DebloatApp> apps) async {
-    final ids = apps.where((app) =>
-      _selected.contains(app.id) && !app.hidden && !app.protected).map((app) => app.id).toList();
-    if (ids.isEmpty) return;
-    final body = tr('debloat_hide_confirm') + '\n\n' + ids.join('\n');
-    if (!await confirm(context, tr('hide_from_launcher'), body)) return;
-    await guard(context, () => widget.s.hideApps(ids));
-    _reload();
+  String _categoryName(DebloatCategory category) {
+    return switch (category) {
+      DebloatCategory.video => tr('debloat_video'),
+      DebloatCategory.music => tr('debloat_music'),
+      DebloatCategory.iptv => tr('debloat_iptv'),
+      DebloatCategory.tools => tr('debloat_tools'),
+    };
   }
 
-  Future<void> _showSelected(List<DebloatApp> apps) async {
-    final ids = apps.where((app) =>
-      _selected.contains(app.id) && app.hidden && app.managedByApp && !app.protected)
-      .map((app) => app.id).toList();
-    if (ids.isEmpty) return;
-    final body = tr('debloat_show_confirm') + '\n\n' + ids.join('\n');
-    if (!await confirm(context, tr('show_in_launcher'), body)) return;
-    await guard(context, () => widget.s.showApps(ids));
-    _reload();
+  Future<void> _removeSelected(List<AppInfo> visible) async {
+    final targets = visible
+        .where((app) => _selected.contains(app.id) && app.canUninstall)
+        .toList();
+    if (targets.isEmpty || _busy) return;
+
+    final names = targets.map((app) => app.title + '  (' + app.id + ')').join('\n');
+    if (!await confirm(
+      context,
+      tr('debloat_remove_title'),
+      tr('debloat_remove_warning') + '\n\n' + names,
+    )) {
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _progress = '';
+    });
+    final removed = <String>[];
+    final failed = <String>[];
+    try {
+      for (var i = 0; i < targets.length; i++) {
+        final app = targets[i];
+        if (!mounted) return;
+        setState(() => _progress =
+            tr('debloat_removing') + ' ' + (i + 1).toString() + '/' +
+            targets.length.toString() + ': ' + app.title);
+        try {
+          await widget.s.uninstall(app.id);
+          removed.add(app.title);
+        } catch (error) {
+          failed.add(app.title + ': ' + error.toString());
+        }
+      }
+      await widget.s.refreshApps();
+      if (!mounted) return;
+      setState(() {
+        _selected.clear();
+        _progress = null;
+      });
+      if (failed.isEmpty) {
+        snack(context, tr('debloat_removed') + ' ' + removed.length.toString());
+      } else {
+        snack(context, tr('debloat_remove_failed') + ': ' + failed.join(' • '));
+      }
+    } finally {
+      if (mounted) setState(() {
+        _busy = false;
+        _progress = null;
+      });
+    }
   }
 
   @override
@@ -66,19 +112,14 @@ class _DebloatScreenState extends State<DebloatScreen> {
         title: Text(tr('debloat')),
         actions: [
           IconButton(
-            tooltip: tr('restore'),
-            onPressed: () async {
-              if (await confirm(context, tr('restore_q'), tr('restore_body'))) {
-                await guard(context, s.restoreAll);
-                _reload();
-              }
-            },
-            icon: const Icon(Icons.restore),
+            tooltip: tr('refresh'),
+            onPressed: _busy ? null : _reload,
+            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
-      body: FutureBuilder<List<DebloatApp>>(
-        future: _future,
+      body: FutureBuilder<void>(
+        future: _load,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
@@ -91,16 +132,28 @@ class _DebloatScreenState extends State<DebloatScreen> {
               ),
             );
           }
-          final all = snapshot.data ?? <DebloatApp>[];
-          final apps = all.where((app) =>
-            app.title.toLowerCase().contains(_query.toLowerCase()) ||
-            app.id.toLowerCase().contains(_query.toLowerCase())).toList();
-          final hidden = all.where((app) => app.hidden).length;
-          final protected = all.where((app) => app.protected).length;
-          final hideCount = apps.where((app) =>
-            _selected.contains(app.id) && !app.hidden && !app.protected).length;
-          final showCount = apps.where((app) =>
-            _selected.contains(app.id) && app.hidden && app.managedByApp && !app.protected).length;
+
+          final installed = <String, AppInfo>{
+            for (final app in s.apps) app.id: app,
+          };
+          final catalogEntries = <MapEntry<DebloatCatalogEntry, AppInfo>>[];
+          for (final entry in debloatCatalog) {
+            final app = installed[entry.id];
+            if (app == null) continue;
+            if (_category != 'all' && _category != entry.category.name) continue;
+            if (!app.title.toLowerCase().contains(_query.toLowerCase()) &&
+                !app.id.toLowerCase().contains(_query.toLowerCase())) {
+              continue;
+            }
+            catalogEntries.add(MapEntry(entry, app));
+          }
+
+          final visibleApps = catalogEntries.map((entry) => entry.value).toList();
+          final removableCount = visibleApps.where((app) => app.canUninstall).length;
+          final selectedCount = visibleApps
+              .where((app) => app.canUninstall && _selected.contains(app.id))
+              .length;
+          final lockedCount = visibleApps.where((app) => !app.canUninstall).length;
 
           return Column(
             children: [
@@ -108,7 +161,10 @@ class _DebloatScreenState extends State<DebloatScreen> {
                 width: double.infinity,
                 color: Theme.of(context).colorScheme.secondaryContainer.withOpacity(.55),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                child: Text(tr('debloat_explainer'), style: Theme.of(context).textTheme.bodySmall),
+                child: Text(
+                  tr('debloat_catalog_note'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
@@ -123,88 +179,118 @@ class _DebloatScreenState extends State<DebloatScreen> {
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Row(
                   children: [
-                    Chip(visualDensity: VisualDensity.compact, label: Text(tr('visible') + ': ' + (all.length - hidden).toString())),
-                    Chip(visualDensity: VisualDensity.compact, label: Text(tr('hidden') + ': ' + hidden.toString())),
-                    Chip(visualDensity: VisualDensity.compact, label: Text(tr('protected') + ': ' + protected.toString())),
-                  ],
+                    ('all', tr('debloat_all')),
+                    ('video', tr('debloat_video')),
+                    ('music', tr('debloat_music')),
+                    ('iptv', tr('debloat_iptv')),
+                    ('tools', tr('debloat_tools')),
+                  ].map((item) => Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(item.$2),
+                      selected: _category == item.$1,
+                      onSelected: _busy ? null : (_) => setState(() {
+                        _category = item.$1;
+                        _selected.clear();
+                      }),
+                    ),
+                  )).toList(),
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                 child: Row(
                   children: [
                     Expanded(
-                      child: FilledButton.icon(
-                        onPressed: hideCount == 0 ? null : () => _hideSelected(apps),
-                        icon: const Icon(Icons.visibility_off, size: 17),
-                        label: Text(tr('hide_selected') + ' ($hideCount)'),
-                        style: FilledButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                        ),
+                      child: Text(
+                        tr('debloat_removable_count') + ': $removableCount',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: showCount == 0 ? null : () => _showSelected(apps),
-                        icon: const Icon(Icons.visibility, size: 17),
-                        label: Text(tr('show_selected') + ' ($showCount)'),
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                        ),
+                    if (lockedCount > 0)
+                      Text(
+                        tr('debloat_locked_count') + ': $lockedCount',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                    ),
                   ],
                 ),
               ),
+              if (_progress != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_progress!, style: Theme.of(context).textTheme.bodySmall),
+                      const SizedBox(height: 4),
+                      const LinearProgressIndicator(),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: selectedCount == 0 || _busy
+                        ? null
+                        : () => _removeSelected(visibleApps),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: Text(tr('debloat_remove_selected') + ' ($selectedCount)'),
+                  ),
+                ),
+              ),
               Expanded(
-                child: apps.isEmpty
-                    ? Center(child: Text(tr('no_apps')))
+                child: catalogEntries.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            tr('debloat_no_catalog_apps'),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
                     : ListView.builder(
-                        itemCount: apps.length,
+                        itemCount: catalogEntries.length,
                         itemBuilder: (context, index) {
-                          final app = apps[index];
-                          final selectable = !app.protected && (!app.hidden || app.managedByApp);
-                          final state = app.protected
-                              ? tr('protected_app')
-                              : app.hidden
-                                  ? (app.managedByApp ? tr('hidden_by_weboscope') : tr('hidden_external'))
-                                  : tr('visible_app');
+                          final entry = catalogEntries[index];
+                          final category = entry.key.category;
+                          final app = entry.value;
+                          final canRemove = app.canUninstall;
                           return CheckboxListTile(
                             dense: true,
                             visualDensity: VisualDensity.compact,
-                            value: _selected.contains(app.id),
-                            onChanged: selectable
-                                ? (value) => setState(() {
+                            value: canRemove && _selected.contains(app.id),
+                            onChanged: !canRemove || _busy
+                                ? null
+                                : (value) => setState(() {
                                       if (value == true) {
                                         _selected.add(app.id);
                                       } else {
                                         _selected.remove(app.id);
                                       }
-                                    })
-                                : null,
-                            title: Text(app.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                    }),
+                            title: Text(
+                              app.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                             subtitle: Text(
-                              app.id + ' • ' + state,
+                              app.id + ' • ' + _categoryName(category) + ' • ' +
+                                  (canRemove ? tr('app_removable') : tr('app_not_removable')),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                             secondary: Icon(
-                              app.protected
-                                  ? Icons.lock_outline
-                                  : app.hidden
-                                      ? Icons.visibility_off_outlined
-                                      : Icons.tv,
-                              color: app.protected ? Colors.grey : null,
+                              canRemove ? Icons.delete_outline : Icons.lock_outline,
+                              color: canRemove ? null : Colors.grey,
                             ),
                           );
                         },
@@ -216,7 +302,7 @@ class _DebloatScreenState extends State<DebloatScreen> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () async {
+                        onPressed: _busy ? null : () async {
                           try {
                             await s.promosOff();
                             if (context.mounted) snack(context, tr('promo_done'));
@@ -231,7 +317,7 @@ class _DebloatScreenState extends State<DebloatScreen> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => guard(context, s.promosRestore),
+                        onPressed: _busy ? null : () => guard(context, s.promosRestore),
                         icon: const Icon(Icons.undo, size: 17),
                         label: Text(tr('promo_restore')),
                       ),
