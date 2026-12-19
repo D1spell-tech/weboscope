@@ -286,10 +286,8 @@ class DeviceSession extends ChangeNotifier {
 
     // Root Luna may expose richer SAM metadata than SSAP on legacy TVs.
     // Merge it when the initial response contains no removability metadata.
-    final hasRemovalMetadata = byId.values.any(
-      (app) => app.removable != null || app.systemApp != null || app.folderPath != null,
-    );
-    if (sshOk && (byId.isEmpty || !hasRemovalMetadata)) {
+    final hasRemovabilityFlag = byId.values.any((app) => app.removable != null);
+    if (sshOk && (byId.isEmpty || !hasRemovabilityFlag)) {
       try {
         final response = await ssh.luna('com.webos.applicationManager/listApps', {});
         final rows = response['apps'];
