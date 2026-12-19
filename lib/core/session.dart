@@ -109,6 +109,8 @@ class DeviceSession extends ChangeNotifier {
   Future<void> click() => _ptr(() => pointer.click());
   Future<void> scroll(num dx, num dy) => _ptr(() => pointer.scroll(dx, dy));
   Future<void> installSshKey() => ssh.generateAndInstallKey();
+  Future<void> importSshKey(String pem, {String? passphrase}) =>
+      ssh.importAndInstallKey(pem, passphrase: passphrase);
   Future<void> volumeUp() async {
     try { await ssap.request('audio/volumeUp'); } catch (_) { await pointer.button('VOLUMEUP'); }
   }

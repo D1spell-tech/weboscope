@@ -47,7 +47,7 @@ class RootScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final reg = context.watch<Registry>();
     final mgr = context.watch<SessionManager>();
-    if (reg.devices.isEmpty) return const AddDeviceScreen();
+    if (reg.devices.isEmpty) return const AddDeviceScreen(popOnAdd: false);
     final s = mgr.active;
     if (s == null) return const AddDeviceScreen();
     return HomeScreen(s);

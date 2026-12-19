@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
+import 'package:flutter/foundation.dart';
 import 'package:pointycastle/export.dart';
 import 'models.dart';
 import 'store.dart';
@@ -14,10 +15,6 @@ const _algo = SSHAlgorithms(
   mac: [SSHMacType.hmacSha256, SSHMacType.hmacSha512, SSHMacType.hmacSha1],
 );
 
-Uint8List _lenPref(List<int> b) {
-  final n = b.length;
-  return Uint8List.fromList([(n >> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255, ...b]);
-}
 Uint8List _derInt(BigInt v) {
   var h = v.toRadixString(16); if (h.length.isOdd) h = '0$h';
   final bytes = <int>[];
@@ -32,13 +29,15 @@ List<int> _derLen(int n) {
   while (x > 0) { t.insert(0, x & 255); x >>= 8; }
   return [0x80 | t.length, ...t];
 }
-Uint8List _mpint(BigInt v) {
-  var h = v.toRadixString(16); if (h.length.isOdd) h = '0$h';
-  final bytes = <int>[];
-  for (var i = 0; i < h.length; i += 2) { bytes.add(int.parse(h.substring(i, i + 2), radix: 16)); }
-  if (bytes.isEmpty) bytes.add(0);
-  if (bytes[0] & 0x80 != 0) bytes.insert(0, 0);
-  return _lenPref(bytes);
+
+String _normalizePrivateKeyPem(Map<String, String?> args) {
+  final pem = args['pem'];
+  if (pem == null || pem.trim().isEmpty) {
+    throw const FormatException('Private key file is empty');
+  }
+  final keyPairs = SSHKeyPair.fromPem(pem, args['passphrase']);
+  if (keyPairs.isEmpty) throw const FormatException('No supported SSH private key found');
+  return keyPairs.map((key) => key.toPem()).join('\n');
 }
 
 class SshTransport {
@@ -128,44 +127,126 @@ class SshTransport {
 
   Future<void> generateAndInstallKey() async {
     final rnd = FortunaRandom();
-    rnd.seed(KeyParameter(Uint8List.fromList(List<int>.generate(32, (_) => Random.secure().nextInt(256)))));
+    rnd.seed(KeyParameter(Uint8List.fromList(
+      List<int>.generate(32, (_) => Random.secure().nextInt(256)),
+    )));
     final gen = RSAKeyGenerator()
-      ..init(ParametersWithRandom(RSAKeyGeneratorParameters(BigInt.parse('65537'), 2048, 64), rnd));
+      ..init(ParametersWithRandom(
+        RSAKeyGeneratorParameters(BigInt.parse('65537'), 2048, 64),
+        rnd,
+      ));
     final pair = gen.generateKeyPair();
     final priv = pair.privateKey;
-    final e = BigInt.parse('65537');
-    final n = priv.modulus!, d = priv.privateExponent!, p = priv.p!, q = priv.q!;
+    final n = priv.modulus!;
+    final d = priv.privateExponent!;
+    final p = priv.p!;
+    final q = priv.q!;
     final body = <int>[
-      ..._derInt(BigInt.zero), ..._derInt(n), ..._derInt(e), ..._derInt(d),
-      ..._derInt(p), ..._derInt(q), ..._derInt(d % (p - BigInt.one)),
-      ..._derInt(d % (q - BigInt.one)), ..._derInt(q.modInverse(p)),
+      ..._derInt(BigInt.zero), ..._derInt(n), ..._derInt(BigInt.parse('65537')),
+      ..._derInt(d), ..._derInt(p), ..._derInt(q),
+      ..._derInt(d % (p - BigInt.one)),
+      ..._derInt(d % (q - BigInt.one)),
+      ..._derInt(q.modInverse(p)),
     ];
     final der = Uint8List.fromList([0x30, ..._derLen(body.length), ...body]);
     final b64 = base64.encode(der);
     final lines = <String>[];
-    for (var i = 0; i < b64.length; i += 64) { lines.add(b64.substring(i, i + 64 > b64.length ? b64.length : i + 64)); }
+    for (var i = 0; i < b64.length; i += 64) {
+      lines.add(b64.substring(i, i + 64 > b64.length ? b64.length : i + 64));
+    }
     final pem = '-----BEGIN RSA PRIVATE KEY-----\n${lines.join('\n')}\n-----END RSA PRIVATE KEY-----\n';
-    SSHKeyPair.fromPem(pem); // self-check parse
-    final blob = <int>[..._lenPref(utf8.encode('ssh-rsa')), ..._mpint(e), ..._mpint(n)];
-    final pubLine = 'ssh-rsa ${base64.encode(blob)} weboscope';
+    final parsed = SSHKeyPair.fromPem(pem);
+    await _installKeyPairs(parsed, storedPem: pem);
+  }
+
+  /// Imports PEM/OpenSSH private keys, installs their public counterparts on
+  /// the TV, and stores normalized private keys in the app's secure storage.
+  Future<void> importAndInstallKey(String privateKeyPem, {String? passphrase}) async {
+    final normalizedPem = await compute(
+      _normalizePrivateKeyPem,
+      <String, String?>{'pem': privateKeyPem, 'passphrase': passphrase},
+    );
+    final keyPairs = SSHKeyPair.fromPem(normalizedPem);
+    await _installKeyPairs(keyPairs, storedPem: normalizedPem);
+  }
+
+  Future<void> _installKeyPairs(
+    List<SSHKeyPair> keyPairs, {
+    required String storedPem,
+  }) async {
+    if (keyPairs.isEmpty) throw TvError('Файл не содержит поддерживаемых SSH-ключей');
+
+    final publicLines = <String>{};
+    for (final keyPair in keyPairs) {
+      final blob = keyPair.toPublicKey().encode();
+      final type = SSHHostKey.getType(blob);
+      if (!RegExp(r'^[A-Za-z0-9@._+-]+$').hasMatch(type)) {
+        throw TvError('Недопустимый тип публичного SSH-ключа');
+      }
+      publicLines.add('$type ${base64.encode(blob)} weboscope');
+    }
+    if (publicLines.isEmpty) throw TvError('Не удалось получить публичную часть SSH-ключа');
+
     final pass = await vault.getSshPass(device.id) ?? 'alpine';
-    final sock = await SSHSocket.connect(device.ip, 22, timeout: const Duration(seconds: 6));
-    final cl = SSHClient(sock, username: 'root', onPasswordRequest: () => pass, algorithms: _algo,
-      handshakeTimeout: const Duration(seconds: 15), authTimeout: const Duration(seconds: 15),
-      onVerifyHostKey: (type, fp) async {
-        final f = utf8.decode(fp);
-        final known = await vault.getHostFp(device.id);
-        if (known == null) { await vault.setHostFp(device.id, f); return true; }
-        return known == f;
-      });
-    await cl.authenticated;
-    await cl.run("mkdir -p /home/root/.ssh; chmod 700 /home/root/.ssh; touch /home/root/.ssh/authorized_keys; "
-        "grep -qF '$pubLine' /home/root/.ssh/authorized_keys || echo '$pubLine' >> /home/root/.ssh/authorized_keys; "
-        "chmod 600 /home/root/.ssh/authorized_keys");
-    await cl.close();
-    await vault.setSshKey(device.id, pem);
-    await close();
-    Log.i('ssh', 'key installed for ${device.ip}');
+    final existingPem = await vault.getSshKey(device.id);
+    final existingIdentities = existingPem == null || existingPem.isEmpty
+        ? null
+        : SSHKeyPair.fromPem(existingPem);
+    final sock = await SSHSocket.connect(
+      device.ip,
+      22,
+      timeout: const Duration(seconds: 6),
+    );
+    SSHClient? client;
+    try {
+      client = SSHClient(
+        sock,
+        username: 'root',
+        identities: existingIdentities,
+        onPasswordRequest: () => pass,
+        algorithms: _algo,
+        handshakeTimeout: const Duration(seconds: 15),
+        authTimeout: const Duration(seconds: 15),
+        onVerifyHostKey: (type, fp) async {
+          final fingerprint = utf8.decode(fp);
+          final known = await vault.getHostFp(device.id);
+          if (known == null) {
+            await vault.setHostFp(device.id, fingerprint);
+            return true;
+          }
+          return known == fingerprint;
+        },
+      );
+      await client.authenticated;
+
+      const authFile = '/home/root/.ssh/authorized_keys';
+      final commands = <String>[
+        'mkdir -p /home/root/.ssh',
+        'chmod 700 /home/root/.ssh',
+        'touch $authFile',
+        'chmod 600 $authFile',
+        for (final line in publicLines)
+          "grep -qxF '$line' $authFile || printf '%s\\n' '$line' >> $authFile",
+        'chmod 600 $authFile',
+        'echo WEBO_KEY_INSTALL_OK',
+      ];
+      final script = commands.join(' && ');
+      final output = utf8.decode(
+        await client.run(script).timeout(const Duration(seconds: 30)),
+        allowMalformed: true,
+      );
+      if (!output.contains('WEBO_KEY_INSTALL_OK')) {
+        throw TvError('Не удалось записать публичный ключ на ТВ: ${output.trim()}');
+      }
+
+      await vault.setSshKey(device.id, storedPem);
+      await close();
+      Log.i('ssh', 'key installed for ${device.ip} (count=${publicLines.length})');
+    } finally {
+      try {
+        await client?.close();
+      } catch (_) {}
+    }
   }
 
   Future<void> close() async { try { await _c?.close(); } catch (_) {} _c = null; _sftp = null; }

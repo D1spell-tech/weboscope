@@ -1,5 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:dartssh2/dartssh2.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../core/i18n.dart';
@@ -8,6 +11,7 @@ import '../core/net.dart';
 import '../core/session.dart';
 import '../core/store.dart';
 import 'common.dart';
+import 'support.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen(this.s, {super.key});
@@ -23,9 +27,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _pass = TextEditingController();
   bool _keyBusy = false;
 
-  Future<void> _copySupportAddress(String address) async {
-    await Clipboard.setData(ClipboardData(text: address));
-    if (mounted) snack(context, tr('copied'));
+  Future<String?> _askKeyPassphrase() async {
+    final controller = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(tr('key_passphrase')),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            obscureText: true,
+            decoration: InputDecoration(labelText: tr('key_passphrase')),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(tr('cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, controller.text),
+              child: Text(tr('confirm')),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  Future<void> _generateSshKey() async {
+    setState(() => _keyBusy = true);
+    try {
+      await widget.s.installSshKey();
+      if (mounted) snack(context, tr('key_done'));
+    } catch (e) {
+      if (mounted) snack(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _keyBusy = false);
+    }
+  }
+
+  Future<void> _importSshKey() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final picked = result.files.single;
+      if (picked.size <= 0 || picked.size > 1024 * 1024) {
+        if (mounted) snack(context, tr('key_file_too_large'));
+        return;
+      }
+      final bytes = picked.bytes ??
+          (picked.path == null ? null : await File(picked.path!).readAsBytes());
+      if (bytes == null || bytes.isEmpty || bytes.length > 1024 * 1024) {
+        if (mounted) snack(context, tr('key_file_unreadable'));
+        return;
+      }
+      final pem = utf8.decode(bytes, allowMalformed: false);
+      if (!pem.contains('PRIVATE KEY')) {
+        if (mounted) snack(context, tr('key_private_file_required'));
+        return;
+      }
+
+      final encrypted = SSHKeyPair.isEncryptedPem(pem);
+      final passphrase = encrypted ? await _askKeyPassphrase() : null;
+      if (encrypted && passphrase == null) return;
+
+      if (mounted) setState(() => _keyBusy = true);
+      await widget.s.importSshKey(pem, passphrase: passphrase);
+      if (mounted) snack(context, tr('key_done'));
+    } catch (e) {
+      if (mounted) snack(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _keyBusy = false);
+    }
   }
 
   @override
@@ -82,46 +161,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
           s.ssap.retryNow();
         },
       )),
-      Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr('support_project'), style: const TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 4),
-        Text(tr('support_project_desc')),
-        const SizedBox(height: 8),
-        const Divider(),
-        Text('Bitcoin (BTC)', style: Theme.of(context).textTheme.titleSmall),
-        SelectableText('bc1q9snxw3sxntxcvzyetstmd57tyjcnllf20zunv5'),
-        Align(alignment: Alignment.centerRight, child: TextButton.icon(
-          onPressed: () => _copySupportAddress('bc1q9snxw3sxntxcvzyetstmd57tyjcnllf20zunv5'),
-          icon: const Icon(Icons.copy),
-          label: Text(tr('support_copy_address')),
-        )),
-        Text('Ethereum (ETH)', style: Theme.of(context).textTheme.titleSmall),
-        SelectableText('0x9F325f199409d2f36Af00919E6388eCf930de558'),
-        Align(alignment: Alignment.centerRight, child: TextButton.icon(
-          onPressed: () => _copySupportAddress('0x9F325f199409d2f36Af00919E6388eCf930de558'),
-          icon: const Icon(Icons.copy),
-          label: Text(tr('support_copy_address')),
-        )),
-        Text('TON', style: Theme.of(context).textTheme.titleSmall),
-        SelectableText('UQA6cjJLkmeCVCFvm57Qg2w6LQI3IxlZ37okZhmNryMZzgAp'),
-        Align(alignment: Alignment.centerRight, child: TextButton.icon(
-          onPressed: () => _copySupportAddress('UQA6cjJLkmeCVCFvm57Qg2w6LQI3IxlZ37okZhmNryMZzgAp'),
-          icon: const Icon(Icons.copy),
-          label: Text(tr('support_copy_address')),
-        )),
-        const SizedBox(height: 4),
-        Text(tr('support_crypto_note'), style: Theme.of(context).textTheme.bodySmall),
-      ]))),
+      Card(child: ListTile(
+        leading: const Icon(Icons.favorite_outline),
+        title: Text(tr('support_project')),
+        subtitle: Text(tr('support_open_desc')),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportScreen())),
+      )),
       Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(tr('ssh_key'), style: const TextStyle(fontWeight: FontWeight.bold)),
         FutureBuilder<String?>(future: s.vault.getSshKey(s.device.id), builder: (_, snap) => Text(snap.data != null ? tr('key_present') : tr('key_absent'))),
         const SizedBox(height: 8),
-        FilledButton.tonal(onPressed: _keyBusy ? null : () async {
-          setState(() => _keyBusy = true);
-          try { await s.installSshKey(); if (mounted) snack(context, tr('key_done')); }
-          catch (e) { if (mounted) snack(context, e.toString()); }
-          finally { if (mounted) setState(() => _keyBusy = false); }
-        }, child: Text(_keyBusy ? '...' : tr('gen_key'))),
+        Text(tr('key_import_note'), style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.tonal(
+            onPressed: _keyBusy ? null : _generateSshKey,
+            child: Text(_keyBusy ? '...' : tr('gen_key')),
+          ),
+          OutlinedButton.icon(
+            onPressed: _keyBusy ? null : _importSshKey,
+            icon: const Icon(Icons.key),
+            label: Text(tr('key_import')),
+          ),
+        ]),
       ]))),
       Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('${tr('model')}: ${s.device.model ?? "?"}  ${tr('firmware')}: ${s.device.firmware ?? "?"}'),
@@ -144,7 +207,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 class AddDeviceScreen extends StatefulWidget {
-  const AddDeviceScreen({super.key});
+  const AddDeviceScreen({super.key, this.popOnAdd = true});
+  final bool popOnAdd;
   @override
   State<AddDeviceScreen> createState() => _AddDeviceScreenState();
 }
@@ -168,7 +232,8 @@ class _AddDeviceScreenState extends State<AddDeviceScreen> {
           FilledButton(onPressed: () async {
             if (_ip.text.trim().isEmpty) { snack(context, tr('enter_ip')); return; }
             final d = TvDevice(id: DateTime.now().millisecondsSinceEpoch.toString(), name: _name.text.trim().isEmpty ? _ip.text.trim() : _name.text.trim(), ip: _ip.text.trim());
-            await mgr.addDevice(d); if (mounted) Navigator.pop(context);
+            await mgr.addDevice(d);
+            if (mounted && widget.popOnAdd) Navigator.of(context).pop();
           }, child: Text(tr('add'))),
           const SizedBox(width: 8),
           OutlinedButton.icon(onPressed: () => setState(() => _scan = ssdpDiscover()), icon: const Icon(Icons.search), label: Text(tr('scan_ssdp'))),

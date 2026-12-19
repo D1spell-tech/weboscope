@@ -93,6 +93,19 @@ const Map<String, Map<String, String>> _m = {
   'forget_body': {'ru': 'Будут удалены client-key, SSH-пароль/ключ и host-key.', 'en': 'client-key, SSH password/key and host-key will be removed.'},
   'export_log': {'ru': 'Экспорт лога', 'en': 'Export log'},
   'support_project': {'ru': 'Поддержать Weboscope', 'en': 'Support Weboscope'},
+  'support_open_desc': {
+    'ru': 'Криптовалютные адреса и информация о переводах.',
+    'en': 'Cryptocurrency addresses and contribution information.',
+  },
+  'key_import': {'ru': 'Импортировать готовый ключ', 'en': 'Import existing key'},
+  'key_passphrase': {'ru': 'Парольная фраза приватного ключа', 'en': 'Private key passphrase'},
+  'key_import_note': {
+    'ru': 'Можно выбрать приватный ключ PEM/OpenSSH. Зашифрованный файл запросит парольную фразу; ключ будет сохранён в защищённом хранилище приложения.',
+    'en': 'Select a PEM/OpenSSH private key. Encrypted files require a passphrase; the key is stored in the app secure storage.',
+  },
+  'key_file_too_large': {'ru': 'Файл ключа пустой или превышает 1 МБ', 'en': 'The key file is empty or larger than 1 MB'},
+  'key_file_unreadable': {'ru': 'Не удалось прочитать файл ключа', 'en': 'Could not read the key file'},
+  'key_private_file_required': {'ru': 'Выберите файл приватного ключа, а не .pub', 'en': 'Select a private key file, not a .pub file'},
   'support_project_desc': {
     'ru': 'Если приложение оказалось полезным, поддержите разработку криптовалютным переводом.',
     'en': 'If you find the app useful, support development with a cryptocurrency contribution.',

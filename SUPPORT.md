@@ -1,14 +1,8 @@
 # Support / Поддержка
 
-## Поддержать проект
-
-- **Bitcoin (BTC):** `bc1q9snxw3sxntxcvzyetstmd57tyjcnllf20zunv5`
-- **Ethereum (ETH):** `0x9F325f199409d2f36Af00919E6388eCf930de558`
-- **TON:** `UQA6cjJLkmeCVCFvm57Qg2w6LQI3IxlZ37okZhmNryMZzgAp`
-
-Переводы отправляются напрямую на указанные криптовалютные адреса. Перед отправкой проверьте сеть и адрес: блокчейн-переводы необратимы, комиссию сети оплачивает отправитель.
-
 ## Русский
+
+Информация о поддержке разработки и криптовалютных переводах находится в [FUNDING.md](FUNDING.md).
 
 Weboscope предназначен для управления **уже rooted LG webOS TV** по локальной сети. Перед обращением проверьте раздел [Поддерживаемые ТВ и сборка в README](README.md).
 
@@ -25,17 +19,11 @@ Weboscope предназначен для управления **уже rooted L
 
 Не публикуйте сведения об уязвимости в обычном Issue. Используйте функцию **Report a vulnerability** на вкладке Security, если она доступна для репозитория.
 
-## Support the project
-
-- **Bitcoin (BTC):** `bc1q9snxw3sxntxcvzyetstmd57tyjcnllf20zunv5`
-- **Ethereum (ETH):** `0x9F325f199409d2f36Af00919E6388eCf930de558`
-- **TON:** `UQA6cjJLkmeCVCFvm57Qg2w6LQI3IxlZ37okZhmNryMZzgAp`
-
-Contributions are sent directly to the cryptocurrency addresses above. Double-check the network and address before sending: blockchain transfers are irreversible, and the sender pays the network fee.
-
 ## English
 
-Weboscope is designed to control **already-rooted LG webOS TVs** over a local network. Check the [supported TVs and build instructions in the README](README.en.md) first.
+See [FUNDING.md](FUNDING.md) for project funding and cryptocurrency contribution information.
+
+Weboscope is designed to control **already-rooted LG webOS TVs** over a local network. Check the [supported TVs and build instructions in the README](README.md) first.
 
 ### Questions and bug reports
 

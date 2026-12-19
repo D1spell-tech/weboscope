@@ -11,7 +11,7 @@ An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, file
 - **Files**: SFTP browser, upload/download/delete, open media on TV
 - **Shell**: commands from root with history and dangerous-command confirmation
 - **Debloat**: reversible hiding of system apps (launcher block-list)
-- **SSH key auth**: RSA generation on phone and install on TV
+- **SSH key auth**: generate keys on phone or import an existing PEM/OpenSSH private key
 - **Discovery**: SSDP, Wake-on-LAN, RU/EN localization
 
 ## Transports
@@ -35,46 +35,17 @@ An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, file
 Every push to any branch runs analysis, tests, and an APK build. Pull requests also run CI,
 but do not publish a release.
 
-## Nightly and Stable
+## Releases
 
-### Nightly
+There is one release channel. Every successful update to the `main` branch runs analysis, tests, and a release APK build, then automatically publishes or updates the single rolling [Latest release](https://github.com/D1spell-tech/weboscope/releases/latest) with the APK and its SHA-256 checksum.
 
-After CI succeeds, every branch push creates or updates a rolling prerelease dedicated to that
-branch. For example, `main` and `dev` each have their own Nightly release.
-A Nightly is updated only after analysis, tests, APK build, and asset verification succeed.
+The APK is signed with the project's persistent Android release keystore, so new builds can update an existing installation. The Android version code is increased automatically for each main build. Other branches and pull requests run CI but do not publish releases.
 
-Nightly APKs use the temporary GitHub Actions debug signing key. Their signatures may differ
-between runs, so Android may require uninstalling the previous build before installing a newer
-one. Uninstalling can erase the app's local data. Nightly is for testing and is not an update
-path for Stable, or vice versa.
-
-### Stable
-
-Stable releases are not created automatically on every push. To release a reviewed version,
-manually push a tag matching the app version in `pubspec.yaml` before the `+` suffix.
-For example, `version: 1.1.1+3` requires the tag `v1.1.1`.
-
-Stable tags must point to a commit already merged into `main`; CI checks this as an additional release gate.
-Stable APKs use the persistent release keystore. Before creating a tag, verify that all four
-Repository Secrets exist under Settings → Secrets and variables → Actions:
-`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-and `ANDROID_KEY_PASSWORD`. `ANDROID_KEYSTORE_BASE64` is the Base64-encoded keystore file.
-Never commit the keystore or its passwords; keep a safe long-term backup of the keystore
-and passwords.
-
-After a successful build, GitHub Actions creates a **Stable draft Release** with the APK and
-a SHA-256 checksum file. Review the changes and assets, then publish the draft manually on the
-[Releases](https://github.com/D1spell-tech/weboscope/releases) page.
-
+The main-branch workflow requires these Repository Secrets under Settings → Secrets and variables → Actions:
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Never commit the keystore or its passwords; keep a safe long-term backup.
 ## Support development
 
-If you find Weboscope useful, you can support development with a direct cryptocurrency contribution:
-
-- **Bitcoin (BTC):** `bc1q9snxw3sxntxcvzyetstmd57tyjcnllf20zunv5`
-- **Ethereum (ETH):** `0x9F325f199409d2f36Af00919E6388eCf930de558`
-- **TON:** `UQA6cjJLkmeCVCFvm57Qg2w6LQI3IxlZ37okZhmNryMZzgAp`
-
-Double-check the network and address before sending. Blockchain transfers are irreversible; the sender pays the network fee.
+See [FUNDING.md](FUNDING.md) for cryptocurrency contribution addresses and transfer information.
 
 ## Support
 

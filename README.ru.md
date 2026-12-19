@@ -11,7 +11,7 @@ Flutter-приложение для управления **rooted LG webOS TV** 
 - **Файлы**: SFTP браузер, загрузка/скачивание/удаление, открытие медиа на ТВ
 - **Shell**: команды от root с историей и подтверждением опасных
 - **Деблоат**: обратимое скрытие системных приложений (блок-лист лаунчера)
-- **SSH по ключу**: генерация RSA на телефоне и установка на ТВ
+- **SSH по ключу**: генерация ключа на телефоне или импорт готового приватного PEM/OpenSSH-ключа
 - **Обнаружение**: SSDP, Wake-on-LAN, RU/EN локализация
 
 ## Транспорты
@@ -35,37 +35,14 @@ Flutter-приложение для управления **rooted LG webOS TV** 
 Каждый push в любую ветку запускает анализ, тесты и сборку APK. Pull request также проходит CI,
 но не публикует релиз.
 
-## Nightly и Stable
+## Релизы
 
-### Nightly
+Теперь используется один канал релизов. После каждого успешного обновления ветки `main` GitHub Actions выполняет анализ, тесты и сборку APK, а затем автоматически публикует или обновляет единый [последний релиз](https://github.com/D1spell-tech/weboscope/releases/latest) с APK и SHA-256 checksum.
 
-После успешного CI каждый push в ветку создаёт или обновляет отдельный rolling prerelease
-для этой ветки. Например, у `main` будет свой Nightly, у `dev` — свой.
-Обновление публикуется только после успешных анализа, тестов, сборки и проверки APK.
+APK подписывается постоянным release-keystore проекта, поэтому новые сборки могут обновлять уже установленное приложение. Android version code автоматически увеличивается при каждой сборке `main`. Другие ветки и pull request проходят CI, но не публикуют релизы.
 
-Nightly — тестовая сборка с временным debug signing key GitHub Actions. Подпись может
-отличаться между запусками; Android может потребовать удалить предыдущую версию перед
-установкой новой. Удаление приложения может привести к потере его локальных данных.
-Nightly не предназначен для обновления Stable и наоборот.
-
-### Stable
-
-Stable не создаётся автоматически при каждом push. Для выпуска проверенной версии
-нужно вручную создать тег, совпадающий с версией приложения в `pubspec.yaml` до знака `+`.
-Например, для `version: 1.1.1+3` нужен тег `v1.1.1`.
-
-Stable можно выпустить только тегом, указывающим на уже влитый в `main` коммит; CI дополнительно проверит это.
-Stable собирается с постоянным release-keystore. Перед созданием тега проверьте наличие
-четырёх Repository Secrets в Settings → Secrets and variables → Actions:
-`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-`ANDROID_KEY_PASSWORD`. Значение `ANDROID_KEYSTORE_BASE64` — Base64 от файла
-keystore. Сам keystore и пароли нельзя добавлять в репозиторий; сохраните keystore
-и резервную копию паролей надолго.
-
-После успешной сборки GitHub Actions создаст **черновик Stable Release** с APK и SHA-256
-checksum-файлом. Проверьте изменения и артефакты, затем вручную опубликуйте черновик на
-странице [Releases](https://github.com/D1spell-tech/weboscope/releases).
-
+Для сборок основной ветки нужны Repository Secrets в Settings → Secrets and variables → Actions:
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` и `ANDROID_KEY_PASSWORD`. Не добавляйте keystore и пароли в репозиторий; храните резервную копию в надёжном месте.
 ## Поддержать разработку
 
 Если Weboscope оказался полезен, можно поддержать разработку прямым криптовалютным переводом:
@@ -83,21 +60,7 @@ checksum-файлом. Проверьте изменения и артефакт
 
 ## Благодарности
 
-Вдохновлено проектом [Tellyscope](https://github.com/man15h/tellyscope) — инструментом для управления Android TV через ADB. Weboscope адаптирует концепцию для LG webOS с использованием SSAP и SSH.
+Вдохновлено проектом [Tellyscope](https://github.com/man15h/tellyscope) — инструментом для управления Android TV через ADB. Weboscope адаптирует концепцию для LG webOS с использованием SSAP и SSH.## Поддержать разработку
 
-Особая благодарность:
-- [webosbrew](https://github.com/webosbrew) — инструменты root и сообщество
-- [aiopylgtv](https://github.com/bendavid/aiopylgtv) — реверс-инжиниринг протокола
-- [dartssh2](https://github.com/TerminalStudio/dartssh2) — SSH/SFTP библиотека
+Адреса для криптовалютных переводов и информация о них находятся в [FUNDING.md](FUNDING.md).
 
-## История звёзд
-
-[![Star History Chart](https://api.star-history.com/svg?repos=D1spell-tech/weboscope&type=Date)](https://star-history.com/#D1spell-tech/weboscope&Date)
-
-## Лицензия
-
-[MIT](LICENSE)
-
-## Отказ от ответственности
-
-Использование root-доступа может аннулировать гарантию. Разработчики не несут ответственности за возможные повреждения оборудования. Только для доверенных сетей.
