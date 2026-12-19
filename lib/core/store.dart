@@ -30,7 +30,6 @@ class Vault {
 class Registry extends ChangeNotifier {
   final List<TvDevice> devices = [];
   String? activeId;
-  String locale = 'ru';
   SharedPreferences? _p;
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -40,10 +39,7 @@ class Registry extends ChangeNotifier {
     }
     activeId = _p!.getString('activeId');
     if (activeId == null && devices.isNotEmpty) activeId = devices.first.id;
-    locale = _p!.getString('locale') ?? 'ru';
-    gLocale = locale;
   }
-  Future<void> setLocale(String l) async { locale = l; gLocale = l; await _p?.setString('locale', l); notifyListeners(); }
   Future<void> save() async {
     await _p?.setString('devices', jsonEncode(devices.map((d) => d.toJson()).toList()));
     if (activeId != null) await _p?.setString('activeId', activeId!);
