@@ -490,8 +490,12 @@ class SessionManager extends ChangeNotifier {
     notifyListeners();
   }
   Future<void> addDevice(TvDevice d) async {
+    // Create the session before Registry notifies its listeners. Otherwise
+    // RootScreen can briefly observe a device without an active session and
+    // rebuild the root AddDeviceScreen with its default popOnAdd=true.
+    final session = _ensure(d);
     await registry.add(d);
-    _ensure(d).start();
+    session.start();
     notifyListeners();
   }
   Future<void> forget(String id) async {
