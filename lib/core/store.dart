@@ -29,6 +29,7 @@ class Vault {
 class Registry extends ChangeNotifier {
   final List<TvDevice> devices = [];
   String? activeId;
+  String localePreference = 'system';
   SharedPreferences? _p;
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -38,6 +39,23 @@ class Registry extends ChangeNotifier {
     }
     activeId = _p!.getString('activeId');
     if (activeId == null && devices.isNotEmpty) activeId = devices.first.id;
+    final savedPreference = _p!.getString('localePreference');
+    if (savedPreference == 'system' || savedPreference == 'ru' || savedPreference == 'en') {
+      localePreference = savedPreference!;
+    } else {
+      // Migrate an explicit language choice from older app versions.
+      final legacyLocale = _p!.getString('locale');
+      localePreference = legacyLocale == 'ru' || legacyLocale == 'en' ? legacyLocale! : 'system';
+      if (localePreference != 'system') {
+        await _p!.setString('localePreference', localePreference);
+      }
+    }
+  }
+  Future<void> setLocalePreference(String value) async {
+    if (value != 'system' && value != 'ru' && value != 'en') return;
+    localePreference = value;
+    await _p?.setString('localePreference', value);
+    notifyListeners();
   }
   Future<void> save() async {
     await _p?.setString('devices', jsonEncode(devices.map((d) => d.toJson()).toList()));

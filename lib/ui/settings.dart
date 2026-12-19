@@ -34,8 +34,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final s = widget.s;
     final mgr = context.watch<SessionManager>();
+    final reg = context.watch<Registry>();
     return ListenableBuilder(listenable: s, builder: (context, _) => ListView(padding: const EdgeInsets.all(12), children: [
       StatusBanner(s),
+      Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('language')),
+        DropdownButton<String>(
+          isExpanded: true,
+          value: reg.localePreference,
+          items: [
+            DropdownMenuItem(value: 'system', child: Text(tr('language_system'))),
+            const DropdownMenuItem(value: 'en', child: Text('English')),
+            const DropdownMenuItem(value: 'ru', child: Text('Русский')),
+          ],
+          onChanged: (value) {
+            if (value != null) reg.setLocalePreference(value);
+          },
+        ),
+      ]))),
       Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
         TextField(controller: _name, decoration: InputDecoration(labelText: tr('name'))),
         TextField(controller: _ip, decoration: InputDecoration(labelText: tr('ip'))),

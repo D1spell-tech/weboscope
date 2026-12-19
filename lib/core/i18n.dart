@@ -1,4 +1,7 @@
 String gLocale = 'en';
+
+String resolveUiLanguage(String? languageCode) =>
+    languageCode?.toLowerCase() == 'ru' ? 'ru' : 'en';
 const Map<String, Map<String, String>> _m = {
   'remote': {'ru': 'Пульт', 'en': 'Remote'},
   'apps': {'ru': 'Приложения', 'en': 'Apps'},
@@ -98,6 +101,7 @@ const Map<String, Map<String, String>> _m = {
   'support_crypto_note': {'ru': 'Перед отправкой проверьте сеть и адрес. Криптовалютные переводы необратимы.', 'en': 'Double-check the network and address before sending. Cryptocurrency transfers are irreversible.'},
   'disclaimer': {'ru': 'Только доверенная локальная сеть. Root может лишить гарантии. Отключите автообновление прошивки. Telnet Homebrew Channel — неаутентифицированный root-shell: используйте SSH.', 'en': 'Trusted LAN only. Root may void warranty. Disable firmware auto-update. Homebrew Channel telnet is an unauthenticated root shell: use SSH.'},
   'language': {'ru': 'Язык', 'en': 'Language'},
+  'language_system': {'ru': 'Как в системе', 'en': 'System default'},
   'allow_insecure_ws': {'ru': 'Разрешить незашифрованный WS', 'en': 'Allow unencrypted WS'},
   'allow_insecure_ws_desc': {'ru': 'Только для старых webOS, если WSS недоступен. Трафик не шифруется.', 'en': 'For legacy webOS only when WSS is unavailable. Traffic is not encrypted.'},
   'ssh_key': {'ru': 'SSH-ключ', 'en': 'SSH key'},

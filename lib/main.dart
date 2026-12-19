@@ -24,18 +24,21 @@ void main() async {
 class WeboscopeApp extends StatelessWidget {
   const WeboscopeApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Weboscope', debugShowCheckedModeBanner: false,
-    theme: ThemeData(colorSchemeSeed: Colors.teal, brightness: Brightness.dark, useMaterial3: true),
-    supportedLocales: const [Locale('en'), Locale('ru')],
-    localeResolutionCallback: (deviceLocale, supportedLocales) {
-      final languageCode = deviceLocale?.languageCode.toLowerCase();
-      final resolved = languageCode == 'ru' ? const Locale('ru') : const Locale('en');
-      gLocale = resolved.languageCode;
-      return resolved;
-    },
-    home: const RootScreen(),
-  );
+  Widget build(BuildContext context) {
+    final registry = context.watch<Registry>();
+    return MaterialApp(
+      title: 'Weboscope', debugShowCheckedModeBanner: false,
+      locale: registry.localePreference == 'system' ? null : Locale(registry.localePreference),
+      theme: ThemeData(colorSchemeSeed: Colors.teal, brightness: Brightness.dark, useMaterial3: true),
+      supportedLocales: const [Locale('en'), Locale('ru')],
+      localeResolutionCallback: (deviceLocale, supportedLocales) {
+        final language = resolveUiLanguage(deviceLocale?.languageCode);
+        gLocale = language;
+        return Locale(language);
+      },
+      home: const RootScreen(),
+    );
+  }
 }
 
 class RootScreen extends StatelessWidget {
