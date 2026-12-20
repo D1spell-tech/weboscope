@@ -86,53 +86,66 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
       - uses: actions/download-artifact@v8
         with:
           name: weboscope-apk
           path: artifacts
-      - name: Verify release assets
+      - name: Verify release assets and create a unique release identity
+        id: release
         run: |
           set -euo pipefail
           test -s artifacts/app-release.apk
           test -s artifacts/app-release.apk.sha256
-      - name: Move rolling release tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMIT_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/latest" >/dev/null 2>&1; then
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" \
-              -f sha="$COMMIT_SHA" -F force=true >/dev/null
-          else
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f ref="refs/tags/latest" -f sha="$COMMIT_SHA" >/dev/null
-          fi
-      - name: Publish or update the single rolling release
+          APP_VERSION="$(awk '/^version:/ {split($2, parts, "+"); print parts[1]}' pubspec.yaml)"
+          test -n "$APP_VERSION"
+          RELEASE_TAG="v$APP_VERSION+$GITHUB_RUN_NUMBER"
+          RELEASE_NAME="Weboscope v$APP_VERSION (Build $GITHUB_RUN_NUMBER)"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "name=$RELEASE_NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+      - name: Publish a new release for this build
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: latest
+          tag_name: ${{ steps.release.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Weboscope Latest
+          name: ${{ steps.release.outputs.name }}
           body: |
-            Automatically updated from the main branch after successful analysis, tests, and APK build.
+            Automatically published from the main branch after successful analysis, tests, and signed APK build.
 
+            App version: ${{ steps.release.outputs.version }}
             Build number: ${{ github.run_number }}
             Commit: ${{ github.sha }}
 
-            This is the single release channel. The APK is signed with the project's persistent Android release key.
+            This is the single stable release channel. The APK is signed with the project's persistent Android release key.
           draft: false
           prerelease: false
           make_latest: true
-          overwrite_files: true
+          overwrite_files: false
           fail_on_unmatched_files: true
           files: |
             artifacts/app-release.apk
             artifacts/app-release.apk.sha256
-      - name: Remove the legacy Nightly release
+      - name: Remove the legacy rolling release and obsolete nightly releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view nightly-main-0d6e4079 >/dev/null 2>&1; then
-            gh release delete nightly-main-0d6e4079 --yes --cleanup-tag
+          set -euo pipefail
+          if gh release view latest >/dev/null 2>&1; then
+            gh release delete latest --yes --cleanup-tag
           fi
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            gh release delete "$tag" --yes --cleanup-tag
+          done < <(gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("nightly-main-"))')
+      - name: Verify the new latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          ACTUAL_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          echo "Latest release: $ACTUAL_TAG"
+          test "$ACTUAL_TAG" = "$EXPECTED_TAG"

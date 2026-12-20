@@ -10,8 +10,10 @@ import '../core/models.dart';
 import '../core/net.dart';
 import '../core/session.dart';
 import '../core/store.dart';
+import '../core/updater.dart';
 import 'common.dart';
 import 'support.dart';
+import 'update_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen(this.s, {super.key});
@@ -26,6 +28,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final _mac = TextEditingController(text: widget.s.device.mac ?? '');
   final _pass = TextEditingController();
   bool _keyBusy = false;
+  bool _updateCheckBusy = false;
+  late final Future<InstalledAppVersion> _installedVersion =
+      UpdateService().getInstalledVersion();
+
+  Future<void> _checkForUpdates() async {
+    if (_updateCheckBusy) return;
+    setState(() => _updateCheckBusy = true);
+    try {
+      await checkAndPromptForUpdates(
+        context,
+        force: true,
+        notifyIfUpToDate: true,
+      );
+    } finally {
+      if (mounted) setState(() => _updateCheckBusy = false);
+    }
+  }
 
   Future<String?> _askKeyPassphrase() async {
     final controller = TextEditingController();
@@ -151,6 +170,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
           }, child: Text(tr('repair'))),
         ]),
       ]))),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.system_update_alt),
+          title: Text(tr('app_updates')),
+          subtitle: FutureBuilder<InstalledAppVersion>(
+            future: _installedVersion,
+            builder: (_, snapshot) {
+              if (snapshot.hasData) {
+                final version = snapshot.data!;
+                return Text(
+                  tr('app_current_version') + ': ' +
+                      version.versionName + ' (' + tr('build_number') + ' ' +
+                      version.versionCode.toString() + ')',
+                );
+              }
+              return Text(
+                snapshot.hasError
+                    ? tr('update_version_unavailable')
+                    : tr('checking_updates'),
+              );
+            },
+          ),
+          trailing: _updateCheckBusy
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh),
+          onTap: _updateCheckBusy ? null : _checkForUpdates,
+        ),
+      ),
       Card(child: ListTile(
         leading: const Icon(Icons.favorite_outline),
         title: Text(tr('support_project')),

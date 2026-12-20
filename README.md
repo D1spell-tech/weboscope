@@ -14,7 +14,11 @@ An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, file
 - **SSH key auth**: generate keys on phone or import an existing PEM/OpenSSH private key, including encrypted keys with a passphrase
 - **Discovery**: SSDP, Wake-on-LAN, RU/EN localization
 
-## Debloat\n\nDebloat uses a curated catalogue of common webOS app IDs and matches it against the TV's full `listApps` response. A package is selectable only when the TV reports `removable=true` and does not mark it as a system app. Built-in LG apps and packages with unknown removability stay locked.\n\n## Security
+## Debloat
+
+Debloat uses a curated catalogue of common webOS app IDs and matches it against the TV's full `listApps` response. A package is selectable only when the TV reports `removable=true` and does not mark it as a system app. Built-in LG apps and packages with unknown removability stay locked.
+
+## Security
 
 Safe mode is enabled by default: the shell accepts a limited read-only command allowlist, shell operators and redirections are rejected, and the file browser is restricted to internal storage and USB. Symbolic links are not followed, and recursive directory deletion is disabled.
 
@@ -43,7 +47,9 @@ but do not publish a release.
 
 ## Releases
 
-There is one release channel. Every successful update to the `main` branch runs analysis, tests, and a release APK build, then automatically publishes or updates the single rolling [Latest release](https://github.com/D1spell-tech/weboscope/releases/latest) with the APK and its SHA-256 checksum.
+There is one stable release channel. Every successful `main` build gets its own unique tag (for example `v1.1.3+70`) and a separate entry in the [release history](https://github.com/D1spell-tech/weboscope/releases). GitHub marks the newest build as the latest release. The permanent link to the current APK is [Download the latest APK](https://github.com/D1spell-tech/weboscope/releases/latest/download/app-release.apk). Previous releases remain available, and their publication dates are no longer obscured by reusing one rolling Release.
+
+Weboscope checks for updates automatically at startup (at most once per 24 hours), and users can also check manually in Settings. When an update is available, the app downloads the APK and verifies its SHA-256 digest against GitHub release metadata before opening the Android system installer. Android still requires the user to confirm installation; the first update may also require allowing installs from Weboscope in Android settings.
 
 The APK is signed with the project's persistent Android release keystore, so new builds can update an existing installation. The Android version code is increased automatically for each main build. Other branches and pull requests run CI but do not publish releases.
 

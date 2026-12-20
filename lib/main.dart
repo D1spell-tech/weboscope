@@ -10,6 +10,7 @@ import 'ui/files.dart';
 import 'ui/remote.dart';
 import 'ui/settings.dart';
 import 'ui/shell.dart';
+import 'ui/update_dialog.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,8 +44,24 @@ class WeboscopeApp extends StatelessWidget {
   }
 }
 
-class RootScreen extends StatelessWidget {
+class RootScreen extends StatefulWidget {
   const RootScreen({super.key});
+
+  @override
+  State<RootScreen> createState() => _RootScreenState();
+}
+
+class _RootScreenState extends State<RootScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
+      await checkAndPromptForUpdates(context);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final reg = context.watch<Registry>();
@@ -66,6 +83,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
+
   @override
   Widget build(BuildContext context) {
     final reg = context.watch<Registry>();
