@@ -1,9 +1,90 @@
+import 'dart:convert';
+
 enum DebloatCategory { video, music, iptv, tools }
 
 class DebloatCatalogEntry {
-  const DebloatCatalogEntry(this.id, this.category);
+  const DebloatCatalogEntry(
+    this.id,
+    this.category, {
+    this.custom = false,
+  });
+
   final String id;
   final DebloatCategory category;
+  final bool custom;
+
+  Map<String, String> toJson() => {
+    'id': id,
+    'category': category.name,
+  };
+}
+
+const customDebloatListVersion = 1;
+
+void validateCustomDebloatEntry(DebloatCatalogEntry entry) {
+  final id = entry.id.trim();
+  if (id != entry.id ||
+      !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$').hasMatch(id)) {
+    throw FormatException('Invalid package ID: $id');
+  }
+  final normalized = id.toLowerCase();
+  if (normalized.startsWith('com.webos.') ||
+      normalized.startsWith('com.palm.') ||
+      normalized.startsWith('com.lge.') ||
+      normalized.startsWith('org.webosbrew.')) {
+    throw FormatException('System package IDs cannot be added: $id');
+  }
+  if (!DebloatCategory.values.contains(entry.category)) {
+    throw FormatException('Unknown category for $id');
+  }
+}
+
+List<DebloatCatalogEntry> parseCustomDebloatList(String source) {
+  if (utf8.encode(source).length > 1024 * 1024) {
+    throw const FormatException('Custom Debloat list exceeds 1 MB');
+  }
+  final decoded = jsonDecode(source);
+  if (decoded is! Map ||
+      decoded['version'] != customDebloatListVersion ||
+      decoded['apps'] is! List) {
+    throw const FormatException(
+      'Expected JSON object with version: 1 and an apps array',
+    );
+  }
+  final rows = decoded['apps'] as List;
+  if (rows.length > 500) {
+    throw const FormatException('Custom Debloat list may contain at most 500 entries');
+  }
+
+  final entries = <DebloatCatalogEntry>[];
+  final ids = <String>{};
+  for (final raw in rows) {
+    if (raw is! Map) {
+      throw const FormatException('Each custom list item must be an object');
+    }
+    final id = raw['id']?.toString().trim() ?? '';
+    final categoryName = raw['category']?.toString().trim().toLowerCase() ?? '';
+    final category = DebloatCategory.values
+        .where((value) => value.name == categoryName)
+        .firstOrNull;
+    if (category == null) {
+      throw FormatException('Unknown category for $id: $categoryName');
+    }
+    final entry = DebloatCatalogEntry(id, category, custom: true);
+    validateCustomDebloatEntry(entry);
+    if (!ids.add(id.toLowerCase())) {
+      throw FormatException('Duplicate package ID: $id');
+    }
+    entries.add(entry);
+  }
+  return entries;
+}
+
+String encodeCustomDebloatList(List<DebloatCatalogEntry> entries) {
+  return const JsonEncoder.withIndent('  ').convert({
+    'version': customDebloatListVersion,
+    'apps': entries.map((entry) => entry.toJson()).toList(),
+  });
 }
 
 /// Curated, optional third-party apps commonly found on LG webOS TVs.

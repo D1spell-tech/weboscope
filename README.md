@@ -6,17 +6,25 @@ An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, file
 
 ## Features
 
-- **Remote**: D-pad, touchpad/pointer, Back/Home/Menu/Exit, volume, channels, text input
+- **Overview**: CPU, RAM, network throughput and internal storage monitoring over SSH
+- **Remote**: dedicated remote-control tab with D-pad, touchpad/pointer, Back/Home/Menu/Exit, volume, channels and text input
 - **Apps**: list, launch/stop, uninstall user apps, install IPK
 - **Files**: SFTP browser, upload/download/delete, open media on TV
 - **Shell**: default read-only command allowlist; unrestricted root shell is hidden in advanced settings
-- **Debloat**: curated catalogue of optional third-party apps; removes only packages the TV marks removable; system apps are protected
+- **Tweaks**: reversible settings changes with a per-TV journal and a restore action
+- **Debloat**: built-in and user-defined catalogues of optional third-party apps; removes only packages the TV marks removable; system apps are protected
 - **SSH key auth**: generate keys on phone or import an existing PEM/OpenSSH private key, including encrypted keys with a passphrase
 - **Discovery**: SSDP, Wake-on-LAN, RU/EN localization
 
 ## Debloat
 
-Debloat uses a curated catalogue of common webOS app IDs and matches it against the TV's full `listApps` response. A package is selectable only when the TV reports `removable=true` and does not mark it as a system app. Built-in LG apps and packages with unknown removability stay locked.
+The built-in Debloat catalogue is maintained in `lib/core/debloat_catalog.dart`; it is a manually curated list in the source code, not a live feed from a third-party service. It is intentionally not presented as a complete list of all webOS packages. Users can add package IDs manually or import/export their own versioned JSON list from the Debloat screen. The user list is stored locally on the phone and applies across configured TVs.
+
+Debloat matches IDs against the TV's full `listApps` response. An app appears only when installed on the selected TV, and uninstall is enabled only when the TV reports `removable=true` and does not mark the package as a system app. Built-in LG apps and packages with unknown removability stay locked. Uninstalling an app is not reversible from Weboscope.
+
+## Tweaks
+
+The Tweaks screen currently includes reversible promotion-setting changes and an opt-in Homebrew Channel `blockUpdates` setting. Weboscope records the previous value for each supported setting and provides a per-TV rollback action. Update blocking also blocks security and bug-fix firmware updates and takes effect after reboot; it is disabled by default. Rollback restores only recorded Weboscope changes and does not perform a full factory reset or reinstall removed apps.
 
 ## Security
 

@@ -10,7 +10,7 @@ void main() {
     }
   });
 
-  test('catalogue contains only optional third-party entries', () {
+  test('built-in catalogue contains only optional third-party entries', () {
     for (final entry in debloatCatalog) {
       expect(entry.id, isNot(startsWith('com.webos.')), reason: entry.id);
       expect(entry.id, isNot(startsWith('com.palm.')), reason: entry.id);
@@ -23,6 +23,62 @@ void main() {
     expect(
       debloatCatalog.map((entry) => entry.category).toSet(),
       containsAll(DebloatCategory.values),
+    );
+  });
+
+  test('imports a versioned custom list and exports it as portable JSON', () {
+    final entries = parseCustomDebloatList('''
+{
+  "version": 1,
+  "apps": [
+    {"id": "org.example.player", "category": "video"},
+    {"id": "org.example.radio", "category": "music"}
+  ]
+}
+''');
+    expect(entries, hasLength(2));
+    expect(entries.first.custom, isTrue);
+    expect(entries.first.category, DebloatCategory.video);
+
+    final exported = encodeCustomDebloatList(entries);
+    final importedAgain = parseCustomDebloatList(exported);
+    expect(importedAgain.map((entry) => entry.id),
+        entries.map((entry) => entry.id));
+  });
+
+  test('rejects system packages in a custom list', () {
+    for (final id in [
+      'com.webos.app.home',
+      'com.palm.app.settings',
+      'com.lge.app.update',
+      'org.webosbrew.hbchannel',
+    ]) {
+      expect(
+        () => parseCustomDebloatList('''
+{"version":1,"apps":[{"id":"$id","category":"tools"}]}
+'''),
+        throwsFormatException,
+        reason: id,
+      );
+    }
+  });
+
+  test('rejects duplicate IDs, unknown categories and malformed schemas', () {
+    expect(
+      () => parseCustomDebloatList(
+        '{"version":1,"apps":[{"id":"x","category":"video"},{"id":"x","category":"music"}]}',
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => parseCustomDebloatList(
+        '{"version":1,"apps":[{"id":"x","category":"unknown"}]}',
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => parseCustomDebloatList('{"version":2,"apps":[]}'),
+      throwsFormatException,
     );
   });
 }

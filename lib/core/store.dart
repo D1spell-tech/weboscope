@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'models.dart';
+import 'debloat_catalog.dart';
 
 class Vault {
   final _s = const FlutterSecureStorage(aOptions: AndroidOptions(encryptedSharedPreferences: true));
@@ -32,6 +33,55 @@ class Registry extends ChangeNotifier {
   String localePreference = 'system';
   bool allowUnsafeMode = false;
   bool showSystemApps = false;
+  List<DebloatCatalogEntry> customDebloatEntries = [];
+
+  Future<void> setCustomDebloatEntries(List<DebloatCatalogEntry> entries) async {
+    if (entries.length > 500) {
+      throw TvError('A custom Debloat list may contain at most 500 entries');
+    }
+    final ids = <String>{};
+    for (final entry in entries) {
+      validateCustomDebloatEntry(entry);
+      final lowerId = entry.id.toLowerCase();
+      if (debloatCatalog.any((item) => item.id.toLowerCase() == lowerId)) {
+        throw TvError('This package ID is already in the built-in Debloat catalogue');
+      }
+      if (!ids.add(lowerId)) {
+        throw TvError('Duplicate package ID in the custom Debloat list: ${entry.id}');
+      }
+    }
+    customDebloatEntries = List.unmodifiable(
+      entries.map((entry) => DebloatCatalogEntry(
+        entry.id,
+        entry.category,
+        custom: true,
+      )),
+    );
+    await _p?.setString(
+      'customDebloatEntries',
+      encodeCustomDebloatList(customDebloatEntries),
+    );
+    notifyListeners();
+  }
+
+  Future<void> addCustomDebloatEntry(DebloatCatalogEntry entry) async {
+    validateCustomDebloatEntry(entry);
+    final lowerId = entry.id.toLowerCase();
+    if (debloatCatalog.any((item) => item.id.toLowerCase() == lowerId) ||
+        customDebloatEntries.any((item) => item.id.toLowerCase() == lowerId)) {
+      throw TvError('This package ID is already in a Debloat list');
+    }
+    await setCustomDebloatEntries([
+      ...customDebloatEntries,
+      DebloatCatalogEntry(entry.id, entry.category, custom: true),
+    ]);
+  }
+
+  Future<void> removeCustomDebloatEntry(String id) async {
+    await setCustomDebloatEntries(
+      customDebloatEntries.where((entry) => entry.id != id).toList(),
+    );
+  }
 
   Future<void> setShowSystemApps(bool value) async {
     showSystemApps = value;
@@ -54,6 +104,14 @@ class Registry extends ChangeNotifier {
     activeId = _p!.getString('activeId');
     allowUnsafeMode = _p!.getBool('allowUnsafeMode') ?? false;
     showSystemApps = _p!.getBool('showSystemApps') ?? false;
+    final customList = _p!.getString('customDebloatEntries');
+    if (customList != null && customList.isNotEmpty) {
+      try {
+        customDebloatEntries = parseCustomDebloatList(customList);
+      } catch (error) {
+        Log.e('debloat', 'Ignoring invalid saved custom list: $error');
+      }
+    }
     if (activeId == null && devices.isNotEmpty) activeId = devices.first.id;
     final savedPreference = _p!.getString('localePreference');
     if (savedPreference == 'system' || savedPreference == 'ru' || savedPreference == 'en') {

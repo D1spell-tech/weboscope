@@ -7,6 +7,7 @@ import 'core/session.dart';
 import 'core/store.dart';
 import 'ui/apps.dart';
 import 'ui/files.dart';
+import 'ui/overview.dart';
 import 'ui/remote.dart';
 import 'ui/settings.dart';
 import 'ui/shell.dart';
@@ -93,6 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // state cannot leak from the previously selected device.
     final deviceKey = s.device.id;
     final screens = [
+      OverviewScreen(s, key: ValueKey('overview-$deviceKey'), active: _tab == 0),
       RemoteScreen(s, key: ValueKey('remote-$deviceKey')),
       AppsScreen(s, key: ValueKey('apps-$deviceKey')),
       FilesScreen(s, key: ValueKey('files-$deviceKey')),
@@ -119,6 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab, onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
+          NavigationDestination(icon: const Icon(Icons.dashboard_outlined), label: tr('overview')),
           NavigationDestination(icon: const Icon(Icons.settings_remote), label: tr('remote')),
           NavigationDestination(icon: const Icon(Icons.apps), label: tr('apps')),
           NavigationDestination(icon: const Icon(Icons.folder), label: tr('files')),

@@ -12,6 +12,7 @@ import 'store.dart';
 import 'security.dart';
 import 'ipk.dart';
 import 'firmware.dart';
+import 'metrics.dart';
 
 String _shellQuote(String value) => "'" + value.replaceAll("'", r"'\''") + "'";
 
@@ -46,6 +47,10 @@ class DeviceSession extends ChangeNotifier {
   bool sshOk = false, probed = false;
   String? pointerError;
   String? sshError;
+  TvMetricsSnapshot? overviewMetrics;
+  String? overviewMetricsError;
+  TvMetricsSample? _previousMetricsSample;
+  DateTime? _previousMetricsAt;
 
   void start() => ssap.start();
   void _onSsapState() {
@@ -245,6 +250,40 @@ class DeviceSession extends ChangeNotifier {
     if (mac == null) throw TvError('MAC не сохранён (подключите SSH или введите вручную)');
     await wakeOnLan(mac);
     ssap.retryNow();
+  }
+
+  Future<void> refreshOverviewMetrics() async {
+    try {
+      await ensureSsh();
+      const command =
+          "printf 'CPU|'; head -n 1 /proc/stat 2>/dev/null; " +
+          "printf 'MEM|'; grep -E '^(MemTotal|MemAvailable|MemFree|Buffers|Cached):' " +
+          "/proc/meminfo 2>/dev/null | tr '\\n' ' '; " +
+          "printf '\\nNET|\\n'; cat /proc/net/dev 2>/dev/null; " +
+          "d=/media/internal; [ -d \"\$d\" ] || d=/; " +
+          "printf 'DISK|'; df -Pk \"\$d\" 2>/dev/null | tail -n 1";
+      final output = await ssh.run(
+        command,
+        timeout: const Duration(seconds: 12),
+        stderr: false,
+      );
+      final sample = TvMetricsSample.parse(output);
+      final now = DateTime.now();
+      final previous = _previousMetricsSample;
+      final previousAt = _previousMetricsAt;
+      overviewMetrics = TvMetricsSnapshot.fromSample(
+        sample,
+        previous: previous,
+        elapsed: previousAt == null ? null : now.difference(previousAt),
+      );
+      _previousMetricsSample = sample;
+      _previousMetricsAt = now;
+      overviewMetricsError = null;
+    } catch (error) {
+      overviewMetricsError = error.toString();
+      Log.e('metrics', device.ip + ': ' + error.toString());
+    }
+    notifyListeners();
   }
 
   Future<void> refreshApps() async {
@@ -871,6 +910,14 @@ class DeviceSession extends ChangeNotifier {
           'com.webos.settingsservice/setSystemSettings',
           {'category': ck[0], 'settings': {ck[1]: 'off'}},
         );
+        final verify = await ssh.luna(
+          'com.webos.settingsservice/getSystemSettings',
+          {'category': ck[0], 'keys': [ck[1]]},
+        );
+        final actual = ((verify['settings'] as Map?) ?? {})[ck[1]]?.toString();
+        if (actual != 'off') {
+          throw TvError('Телевизор не подтвердил изменение $key');
+        }
       } catch (e) {
         failures.add('$key ($e)');
       }
@@ -894,31 +941,146 @@ class DeviceSession extends ChangeNotifier {
       );
     }
   }
-  Future<void> promosRestore() async {
+  Future<bool> getFirmwareUpdatesBlocked() async {
     await ensureSsh();
-    final j = registry.journal(device.id);
-    final settings = ((j['settings'] as Map?) ?? {}).cast<String, String>();
-    final remaining = <String, String>{};
-    for (final e in settings.entries) {
-      final parts = e.key.split('/');
+    final response = await ssh.luna(
+      'org.webosbrew.hbchannel.service/getConfiguration',
+      const {},
+    );
+    final value = response['blockUpdates'];
+    if (value is! bool) {
+      throw TvError('Homebrew Channel не вернул флаг blockUpdates');
+    }
+    return value;
+  }
+
+  Future<void> setFirmwareUpdatesBlocked(bool blocked) async {
+    final current = await getFirmwareUpdatesBlocked();
+    if (current == blocked) return;
+
+    final journal = registry.journal(device.id);
+    final tweaks = ((journal['tweaks'] as Map?) ?? {}).cast<String, dynamic>();
+    // Save the previous Homebrew setting before attempting the write. A timeout
+    // may happen after the TV has already changed it.
+    tweaks.putIfAbsent('blockUpdates', () => current);
+    journal['tweaks'] = tweaks;
+    await registry.setJournal(device.id, journal);
+
+    await ssh.luna(
+      'org.webosbrew.hbchannel.service/setConfiguration',
+      {'blockUpdates': blocked},
+    );
+    final verified = await getFirmwareUpdatesBlocked();
+    if (verified != blocked) {
+      throw TvError('Homebrew Channel не подтвердил новое значение blockUpdates');
+    }
+
+    if (tweaks['blockUpdates'] == blocked) {
+      tweaks.remove('blockUpdates');
+    }
+    journal['tweaks'] = tweaks;
+    await registry.setJournal(device.id, journal);
+    Log.i('tweaks', 'blockUpdates=$blocked for ${device.ip}');
+  }
+
+  Future<void> restoreAllTweaks() async {
+    await ensureSsh();
+    final journal = registry.journal(device.id);
+    final settings = ((journal['settings'] as Map?) ?? {}).cast<String, String>();
+    final remainingSettings = <String, String>{};
+    final failures = <String>[];
+
+    for (final entry in settings.entries) {
+      final parts = entry.key.split('/');
       if (parts.length != 2) {
-        remaining[e.key] = e.value;
+        remainingSettings[entry.key] = entry.value;
+        failures.add(entry.key + ' (invalid journal key)');
         continue;
       }
       try {
+        final before = await ssh.luna(
+          'com.webos.settingsservice/getSystemSettings',
+          {'category': parts[0], 'keys': [parts[1]]},
+        );
+        final current = ((before['settings'] as Map?) ?? {})[parts[1]]?.toString();
+        if (current == entry.value) {
+          // The TV or the user already restored the original value.
+          continue;
+        }
+        if (current != 'off') {
+          // Do not overwrite a value that the user or another app changed
+          // after Weboscope applied the tweak.
+          remainingSettings[entry.key] = entry.value;
+          failures.add(entry.key + ' (current value changed outside Weboscope)');
+          continue;
+        }
         await ssh.luna('com.webos.settingsservice/setSystemSettings', {
           'category': parts[0],
-          'settings': {parts[1]: e.value},
+          'settings': {parts[1]: entry.value},
         });
-      } catch (_) {
-        remaining[e.key] = e.value;
+        final after = await ssh.luna(
+          'com.webos.settingsservice/getSystemSettings',
+          {'category': parts[0], 'keys': [parts[1]]},
+        );
+        final restored = ((after['settings'] as Map?) ?? {})[parts[1]]?.toString();
+        if (restored != entry.value) {
+          remainingSettings[entry.key] = entry.value;
+          failures.add(entry.key + ' (restore was not confirmed)');
+        }
+      } catch (error) {
+        remainingSettings[entry.key] = entry.value;
+        failures.add(entry.key + ' (' + error.toString() + ')');
       }
     }
-    j['settings'] = remaining;
-    await registry.setJournal(device.id, j);
-    if (remaining.isNotEmpty) {
-      throw TvError('Не удалось восстановить настройки: ${remaining.keys.join(', ')}. Исходные значения сохранены для повторной попытки.');
+
+    final tweaks = ((journal['tweaks'] as Map?) ?? {}).cast<String, dynamic>();
+    final remainingTweaks = <String, dynamic>{};
+    final previousBlockUpdates = tweaks['blockUpdates'];
+    if (previousBlockUpdates is bool) {
+      try {
+        final current = await getFirmwareUpdatesBlocked();
+        final weboscopeValue = !previousBlockUpdates;
+        if (current == previousBlockUpdates) {
+          // Already restored outside Weboscope; no write is needed.
+        } else if (current != weboscopeValue) {
+          remainingTweaks['blockUpdates'] = previousBlockUpdates;
+          failures.add('blockUpdates (current value changed outside Weboscope)');
+        } else {
+          await ssh.luna(
+            'org.webosbrew.hbchannel.service/setConfiguration',
+            {'blockUpdates': previousBlockUpdates},
+          );
+          final actual = await getFirmwareUpdatesBlocked();
+          if (actual != previousBlockUpdates) {
+            remainingTweaks['blockUpdates'] = previousBlockUpdates;
+            failures.add('blockUpdates (restore was not confirmed)');
+          }
+        }
+      } catch (error) {
+        remainingTweaks['blockUpdates'] = previousBlockUpdates;
+        failures.add('blockUpdates (' + error.toString() + ')');
+      }
     }
+    for (final entry in tweaks.entries) {
+      if (entry.key != 'blockUpdates') {
+        remainingTweaks[entry.key] = entry.value;
+      }
+    }
+
+    journal['settings'] = remainingSettings;
+    journal['tweaks'] = remainingTweaks;
+    await registry.setJournal(device.id, journal);
+    if (failures.isNotEmpty) {
+      throw TvError(
+        'Не удалось восстановить все твики Weboscope: ${failures.join('; ')}. '
+        'Оставшиеся исходные значения сохранены для повторной попытки.',
+      );
+    }
+    Log.i('tweaks', 'all recorded tweaks restored for ${device.ip}');
+  }
+
+  Future<void> promosRestore() async {
+    await restoreAllTweaks();
   }
   @override
   void dispose() { ssap.stop(); ssh.close(); super.dispose(); }

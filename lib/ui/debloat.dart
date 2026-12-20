@@ -1,8 +1,14 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../core/debloat_catalog.dart';
 import '../core/i18n.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../core/store.dart';
 import 'common.dart';
 
 class DebloatScreen extends StatefulWidget {
@@ -39,6 +45,13 @@ class _DebloatScreenState extends State<DebloatScreen> {
       _selected.clear();
       _load = widget.s.refreshApps();
     });
+  }
+
+  void _openCustomList() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CustomDebloatListScreen()),
+    );
   }
 
   String _categoryName(DebloatCategory category) {
@@ -112,6 +125,11 @@ class _DebloatScreenState extends State<DebloatScreen> {
         title: Text(tr('debloat')),
         actions: [
           IconButton(
+            tooltip: tr('manage_custom_list'),
+            onPressed: _busy ? null : _openCustomList,
+            icon: const Icon(Icons.playlist_add),
+          ),
+          IconButton(
             tooltip: tr('refresh'),
             onPressed: _busy ? null : _reload,
             icon: const Icon(Icons.refresh),
@@ -136,8 +154,15 @@ class _DebloatScreenState extends State<DebloatScreen> {
           final installed = <String, AppInfo>{
             for (final app in s.apps) app.id: app,
           };
+          final customEntries = context.watch<Registry>().customDebloatEntries;
+          final allEntries = <DebloatCatalogEntry>[
+            ...debloatCatalog,
+            ...customEntries,
+          ];
+          final seenIds = <String>{};
           final catalogEntries = <MapEntry<DebloatCatalogEntry, AppInfo>>[];
-          for (final entry in debloatCatalog) {
+          for (final entry in allEntries) {
+            if (!seenIds.add(entry.id)) continue;
             final app = installed[entry.id];
             if (app == null) continue;
             if (_category != 'all' && _category != entry.category.name) continue;
@@ -162,7 +187,10 @@ class _DebloatScreenState extends State<DebloatScreen> {
                 color: Theme.of(context).colorScheme.secondaryContainer.withOpacity(.55),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 child: Text(
-                  tr('debloat_catalog_note'),
+                  tr('debloat_catalog_note') + '\n' +
+                      tr('debloat_custom_count') + ': ' +
+                      customEntries.length.toString() + '. ' +
+                      tr('manage_custom_list_hint'),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
@@ -282,7 +310,9 @@ class _DebloatScreenState extends State<DebloatScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             subtitle: Text(
-                              app.id + ' • ' + _categoryName(category) + ' • ' +
+                              app.id + ' • ' + _categoryName(category) +
+                                  (entry.key.custom ? ' • ' + tr('custom_list_entry') : '') +
+                                  ' • ' +
                                   (canRemove ? tr('app_removable') : tr('app_not_removable')),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -296,38 +326,228 @@ class _DebloatScreenState extends State<DebloatScreen> {
                         },
                       ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _busy ? null : () async {
-                          try {
-                            await s.promosOff();
-                            if (context.mounted) snack(context, tr('promo_done'));
-                          } catch (error) {
-                            if (context.mounted) snack(context, error.toString());
-                          }
-                        },
-                        icon: const Icon(Icons.remove_circle_outline, size: 17),
-                        label: Text(tr('promo_off')),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _busy ? null : () => guard(context, s.promosRestore),
-                        icon: const Icon(Icons.undo, size: 17),
-                        label: Text(tr('promo_restore')),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+
+class CustomDebloatListScreen extends StatefulWidget {
+  const CustomDebloatListScreen({super.key});
+
+  @override
+  State<CustomDebloatListScreen> createState() => _CustomDebloatListScreenState();
+}
+
+class _CustomDebloatListScreenState extends State<CustomDebloatListScreen> {
+  bool _busy = false;
+
+  String _categoryName(DebloatCategory category) => switch (category) {
+    DebloatCategory.video => tr('debloat_video'),
+    DebloatCategory.music => tr('debloat_music'),
+    DebloatCategory.iptv => tr('debloat_iptv'),
+    DebloatCategory.tools => tr('debloat_tools'),
+  };
+
+  Future<DebloatCatalogEntry?> _entryDialog() async {
+    final id = TextEditingController();
+    var category = DebloatCategory.video;
+    final result = await showDialog<DebloatCatalogEntry>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(tr('add_custom_debloat_entry')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: id,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: tr('package_id'),
+                  hintText: 'org.example.app',
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButton<DebloatCategory>(
+                isExpanded: true,
+                value: category,
+                items: DebloatCategory.values.map((item) =>
+                  DropdownMenuItem(
+                    value: item,
+                    child: Text(_categoryName(item)),
+                  ),
+                ).toList(),
+                onChanged: (value) {
+                  if (value != null) update(() => category = value);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(tr('cancel')),
+            ),
+            FilledButton(
+              onPressed: () {
+                final value = id.text.trim();
+                if (value.isEmpty) return;
+                Navigator.pop(
+                  dialogContext,
+                  DebloatCatalogEntry(value, category, custom: true),
+                );
+              },
+              child: Text(tr('add')),
+            ),
+          ],
+        ),
+      ),
+    );
+    id.dispose();
+    return result;
+  }
+
+  Future<void> _addEntry() async {
+    final entry = await _entryDialog();
+    if (entry == null || !mounted) return;
+    try {
+      await context.read<Registry>().addCustomDebloatEntry(entry);
+      if (mounted) snack(context, tr('custom_list_saved'));
+    } catch (error) {
+      if (mounted) snack(context, error.toString());
+    }
+  }
+
+  Future<void> _importList() async {
+    if (_busy) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      if (file.size <= 0 || file.size > 1024 * 1024) {
+        throw const FormatException('JSON list must be between 1 byte and 1 MB');
+      }
+      var bytes = file.bytes;
+      if ((bytes == null || bytes.isEmpty) && file.path != null) {
+        bytes = await File(file.path!).readAsBytes();
+      }
+      if (bytes == null || bytes.isEmpty) {
+        throw const FormatException('Could not read the selected JSON file');
+      }
+      final entries = parseCustomDebloatList(utf8.decode(bytes));
+      final registry = context.read<Registry>();
+      if (!mounted) return;
+      final replace = await confirm(
+        context,
+        tr('import_custom_list'),
+        tr('import_custom_list_warning') + '\n\n' +
+            tr('custom_entries_count') + ': ' + entries.length.toString(),
+      );
+      if (!replace) return;
+      setState(() => _busy = true);
+      await registry.setCustomDebloatEntries(entries);
+      if (mounted) snack(context, tr('custom_list_imported'));
+    } catch (error) {
+      if (mounted) snack(context, error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _copyList() async {
+    final entries = context.read<Registry>().customDebloatEntries;
+    await Clipboard.setData(
+      ClipboardData(text: encodeCustomDebloatList(entries)),
+    );
+    if (mounted) snack(context, tr('custom_list_copied'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final registry = context.watch<Registry>();
+    final entries = registry.customDebloatEntries;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('manage_custom_list')),
+        actions: [
+          IconButton(
+            tooltip: tr('import_custom_list'),
+            onPressed: _busy ? null : _importList,
+            icon: const Icon(Icons.file_open),
+          ),
+          IconButton(
+            tooltip: tr('copy_custom_list'),
+            onPressed: _busy ? null : _copyList,
+            icon: const Icon(Icons.copy),
+          ),
+          IconButton(
+            tooltip: tr('add_custom_debloat_entry'),
+            onPressed: _busy ? null : _addEntry,
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              tr('custom_list_help') + '\n\n' + tr('custom_list_json_format'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          Expanded(
+            child: entries.isEmpty
+                ? Center(child: Text(tr('custom_list_empty')))
+                : ListView.builder(
+                    itemCount: entries.length,
+                    itemBuilder: (_, index) {
+                      final entry = entries[index];
+                      return ListTile(
+                        leading: const Icon(Icons.list_alt),
+                        title: Text(entry.id),
+                        subtitle: Text(_categoryName(entry.category)),
+                        trailing: IconButton(
+                          tooltip: tr('delete'),
+                          onPressed: _busy
+                              ? null
+                              : () => registry.removeCustomDebloatEntry(entry.id),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _importList,
+                    icon: const Icon(Icons.file_download_outlined),
+                    label: Text(tr('import_custom_list')),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : _addEntry,
+                    icon: const Icon(Icons.add),
+                    label: Text(tr('add')),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

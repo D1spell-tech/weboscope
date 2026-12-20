@@ -13,6 +13,7 @@ import '../core/store.dart';
 import '../core/updater.dart';
 import 'common.dart';
 import 'support.dart';
+import 'tweaks.dart';
 import 'update_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -156,6 +157,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: Text(tr('show_system_apps_desc')),
           value: reg.showSystemApps,
           onChanged: reg.setShowSystemApps,
+        ),
+      ),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.tune),
+          title: Text(tr('tweaks')),
+          subtitle: Text(tr('tweaks_settings_desc')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => TweaksScreen(s)),
+          ),
         ),
       ),
       Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
