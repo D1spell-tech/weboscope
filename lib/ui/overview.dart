@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../core/i18n.dart';
-import '../core/metrics.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import 'common.dart';
