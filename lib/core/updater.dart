@@ -233,7 +233,7 @@ class UpdateService {
             final range = response.headers.value(HttpHeaders.contentRangeHeader);
             final match = range == null
                 ? null
-                : RegExp(r'^bytes (\d+)-(\d+)/(\d+)).firstMatch(range);
+                : RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(range);
             if (match == null ||
                 int.parse(match.group(1)!) != offset ||
                 int.parse(match.group(3)!) != update.sizeBytes) {
