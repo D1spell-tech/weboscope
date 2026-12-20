@@ -89,7 +89,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final reg = context.watch<Registry>();
     final mgr = context.watch<SessionManager>();
     final s = widget.s;
-    final screens = [RemoteScreen(s), AppsScreen(s), FilesScreen(s), ShellScreen(s), SettingsScreen(s)];
+    // Recreate tab state when switching TVs so controllers and cached view
+    // state cannot leak from the previously selected device.
+    final deviceKey = s.device.id;
+    final screens = [
+      RemoteScreen(s, key: ValueKey('remote-$deviceKey')),
+      AppsScreen(s, key: ValueKey('apps-$deviceKey')),
+      FilesScreen(s, key: ValueKey('files-$deviceKey')),
+      ShellScreen(s, key: ValueKey('shell-$deviceKey')),
+      SettingsScreen(s, key: ValueKey('settings-$deviceKey')),
+    ];
     return Scaffold(
       appBar: AppBar(
         title: DropdownButton<String>(
