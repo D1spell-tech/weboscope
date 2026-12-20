@@ -18,6 +18,23 @@ An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, file
 - **SSH key auth**: generate keys on phone or import an existing PEM/OpenSSH private key, including encrypted keys with a passphrase
 - **Discovery**: SSDP, Wake-on-LAN, RU/EN localization
 
+
+
+## Screenshots
+
+<table>
+  <tr>
+    <th align="center">Overview</th>
+    <th align="center">Remote</th>
+    <th align="center">Debloat</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/en/overview.png" alt="Weboscope overview screen" width="220"></td>
+    <td align="center"><img src="docs/screenshots/en/remote.png" alt="Weboscope remote control" width="220"></td>
+    <td align="center"><img src="docs/screenshots/en/debloat.png" alt="Weboscope debloat screen" width="220"></td>
+  </tr>
+</table>
+
 ## Debloat
 
 The built-in Debloat catalogue is maintained in `lib/core/debloat_catalog.dart`; it is a manually curated list in the source code, not a live feed from a third-party service. It is intentionally not presented as a complete list of all webOS packages. Users can add package IDs manually or import/export their own versioned JSON list from the Debloat screen. The user list is stored locally on the phone and applies across configured TVs.

@@ -18,6 +18,23 @@ Flutter-приложение для управления **rooted LG webOS TV** 
 - **SSH по ключу**: генерация ключа на телефоне или импорт готового приватного PEM/OpenSSH-ключа, в том числе зашифрованного
 - **Обнаружение**: SSDP, Wake-on-LAN, локализация на русском и английском
 
+
+
+## Скриншоты
+
+<table>
+  <tr>
+    <th align="center">Обзор</th>
+    <th align="center">Пульт</th>
+    <th align="center">Деблоат</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/ru/overview.png" alt="Главный экран Weboscope" width="220"></td>
+    <td align="center"><img src="docs/screenshots/ru/remote.png" alt="Пульт управления Weboscope" width="220"></td>
+    <td align="center"><img src="docs/screenshots/ru/debloat.png" alt="Экран деблоата Weboscope" width="220"></td>
+  </tr>
+</table>
+
 ## Debloat
 
 Встроенный каталог Debloat вручную поддерживается в `lib/core/debloat_catalog.dart`: это список ID в исходном коде, а не актуальная лента стороннего сервиса. Он не претендует на полноту. Пользователь может добавлять ID вручную или импортировать/экспортировать собственный список JSON из экрана Debloat. Пользовательский список хранится локально на телефоне и применяется ко всем добавленным телевизорам.
