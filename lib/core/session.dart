@@ -877,74 +877,105 @@ class DeviceSession extends ChangeNotifier {
     return out;
   }
 
-  static const _promoKeys = [
-    ['general', 'homePromotion'], ['option', 'livePlus'], ['other', 'contentRecommendation'],
+  static const _promotionKeys = [
+    ['general', 'homePromotion'],
+    ['general', 'sportsAlarm'],
+    ['option', 'livePromotion'],
+    ['option', 'promotionStreamer'],
+    ['option', 'webOSPromotionVideo'],
   ];
-  Future<void> promosOff() async {
+
+  static const _acrKeys = [
+    ['option', 'livePlus'],
+    ['other', 'contentRecommendation'],
+  ];
+
+  Future<void> _settingsOff(List<List<String>> keys) async {
     await ensureSsh();
-    final j = registry.journal(device.id);
-    final settings = ((j['settings'] as Map?) ?? {}).cast<String, String>();
+    final journal = registry.journal(device.id);
+    final settings = ((journal['settings'] as Map?) ?? {}).cast<String, String>();
     final failures = <String>[];
     final unsupported = <String>[];
     var alreadyOff = 0;
-    for (final ck in _promoKeys) {
-      final key = '${ck[0]}/${ck[1]}';
+    var changed = 0;
+
+    for (final item in keys) {
+      final key = '${item[0]}/${item[1]}';
       try {
-        final r = await ssh.luna(
+        final response = await ssh.luna(
           'com.webos.settingsservice/getSystemSettings',
-          {'category': ck[0], 'keys': [ck[1]]},
+          {'category': item[0], 'keys': [item[1]]},
         );
-        final cur = ((r['settings'] as Map?) ?? {})[ck[1]]?.toString();
-        if (cur == null) {
+        final current = ((response['settings'] as Map?) ?? {})[item[1]]?.toString();
+        if (current == null) {
           unsupported.add(key);
           continue;
         }
-        if (cur.toLowerCase() == 'off') {
+        final normalized = current.toLowerCase();
+        if (normalized == 'off') {
           alreadyOff++;
           continue;
         }
-        // Persist the original value before attempting the write: a timeout or
-        // transport error can happen after the TV has applied the setting.
-        settings.putIfAbsent(key, () => cur);
-        // Persist the original value before the remote write. This makes the
-        // change recoverable even if SSH drops or the app is killed mid-operation.
-        j['settings'] = settings;
-        await registry.setJournal(device.id, j);
+        // Only change an explicitly enabled string setting. Do not guess
+        // how to invert booleans or model-specific values.
+        if (normalized != 'on') {
+          unsupported.add('$key (неизвестное значение: $current)');
+          continue;
+        }
+
+        // Persist the original value before the remote write, because a
+        // timeout may happen after the TV has already applied the setting.
+        settings.putIfAbsent(key, () => current);
+        journal['settings'] = settings;
+        await registry.setJournal(device.id, journal);
+
         await ssh.luna(
           'com.webos.settingsservice/setSystemSettings',
-          {'category': ck[0], 'settings': {ck[1]: 'off'}},
+          {'category': item[0], 'settings': {item[1]: 'off'}},
         );
         final verify = await ssh.luna(
           'com.webos.settingsservice/getSystemSettings',
-          {'category': ck[0], 'keys': [ck[1]]},
+          {'category': item[0], 'keys': [item[1]]},
         );
-        final actual = ((verify['settings'] as Map?) ?? {})[ck[1]]?.toString();
-        if (actual != 'off') {
+        final actual = ((verify['settings'] as Map?) ?? {})[item[1]]?.toString();
+        if (actual?.toLowerCase() != 'off') {
           throw TvError('Телевизор не подтвердил изменение $key');
         }
-      } catch (e) {
-        failures.add('$key ($e)');
+        changed++;
+      } catch (error) {
+        failures.add('$key ($error)');
       }
     }
-    j['settings'] = settings;
-    await registry.setJournal(device.id, j);
-    final issues = <String>[
-      ...failures,
-      ...unsupported.map((key) => '$key (не поддерживается телевизором)'),
-    ];
-    if (issues.isNotEmpty) {
+
+    journal['settings'] = settings;
+    await registry.setJournal(device.id, journal);
+    if (failures.isNotEmpty) {
       throw TvError(
-        'Не удалось отключить все параметры: ${issues.join('; ')}. '
-        'Исходные значения сохранены в журнале, где они были получены.',
+        'Не удалось изменить часть настроек: ${failures.join('; ')}. '
+        'Оригинальные значения сохранены для отката.',
       );
     }
-    if (settings.isEmpty && alreadyOff == 0) {
+    if (changed == 0 && alreadyOff == 0) {
       throw TvError(
-        'Телевизор не вернул поддерживаемые параметры для отключения'
+        'Телевизор не сообщил ни одной поддерживаемой настройки для этого твика'
         '${unsupported.isNotEmpty ? ': ${unsupported.join(', ')}' : ''}.',
       );
     }
+    Log.i(
+      'tweaks',
+      'settings off: changed=$changed alreadyOff=$alreadyOff unsupported=${unsupported.length} on ${device.ip}',
+    );
   }
+
+  Future<void> promotionsOff() => _settingsOff(_promotionKeys);
+
+  Future<void> acrOff() => _settingsOff(_acrKeys);
+
+  Future<void> promosOff() => _settingsOff([
+    ..._promotionKeys,
+    ..._acrKeys,
+  ]);
+
   Future<bool> getFirmwareUpdatesBlocked() async {
     await ensureSsh();
     final response = await ssh.luna(

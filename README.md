@@ -7,7 +7,7 @@ An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, file
 ## Features
 
 - **Overview**: CPU, RAM, network throughput and internal storage monitoring over SSH
-- **Remote**: dedicated remote-control tab with D-pad, touchpad/pointer, Back/Home/Menu/Exit, volume, channels and text input
+- **Remote**: full-screen remote overlay with D-pad, touchpad/pointer, Back/Home/Menu/Exit, volume, channels and text input; close with Back or a horizontal edge swipe
 - **Apps**: list, launch/stop, uninstall user apps, install IPK
 - **Files**: SFTP browser, upload/download/delete, open media on TV
 - **Shell**: default read-only command allowlist; unrestricted root shell is hidden in advanced settings
@@ -24,7 +24,7 @@ Debloat matches IDs against the TV's full `listApps` response. An app appears on
 
 ## Tweaks
 
-The Tweaks screen currently includes reversible promotion-setting changes and an opt-in Homebrew Channel `blockUpdates` setting. Weboscope records the previous value for each supported setting and provides a per-TV rollback action. Update blocking also blocks security and bug-fix firmware updates and takes effect after reboot; it is disabled by default. Rollback restores only recorded Weboscope changes and does not perform a full factory reset or reinstall removed apps.
+The Tweaks screen currently includes reversible promotion, sports-alert, Live Plus (ACR) and content-recommendation settings, plus an opt-in Homebrew Channel `blockUpdates` setting. It writes only settings the TV reports as enabled and verifies each change. Weboscope records the previous value for each supported setting and provides a per-TV rollback action. Update blocking also blocks security and bug-fix firmware updates and takes effect after reboot; it is disabled by default. Rollback restores only recorded Weboscope changes and does not perform a full factory reset or reinstall removed apps.
 
 ## Security
 

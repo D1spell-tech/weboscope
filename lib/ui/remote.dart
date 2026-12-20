@@ -308,3 +308,91 @@ class _RemoteScreenState extends State<RemoteScreen> {
     );
   }
 }
+
+
+class RemoteFullscreenScreen extends StatelessWidget {
+  const RemoteFullscreenScreen(this.s, {super.key});
+
+  final DeviceSession s;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Positioned.fill(child: RemoteScreen(s)),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: _RemoteDismissEdge(
+                alignment: Alignment.centerLeft,
+              ),
+            ),
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              child: _RemoteDismissEdge(
+                alignment: Alignment.centerRight,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RemoteDismissEdge extends StatefulWidget {
+  const _RemoteDismissEdge({required this.alignment});
+
+  final Alignment alignment;
+
+  @override
+  State<_RemoteDismissEdge> createState() => _RemoteDismissEdgeState();
+}
+
+class _RemoteDismissEdgeState extends State<_RemoteDismissEdge> {
+  double _dragDistance = 0;
+
+  void _finishDrag(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (_dragDistance.abs() >= 64 || velocity.abs() >= 320) {
+      Navigator.of(context).maybePop();
+    }
+    _dragDistance = 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: (_) => _dragDistance = 0,
+      onHorizontalDragUpdate: (details) {
+        _dragDistance += details.delta.dx;
+      },
+      onHorizontalDragEnd: _finishDrag,
+      child: Tooltip(
+        message: tr('remote_swipe_close'),
+        child: SizedBox(
+          width: 18,
+          child: Align(
+            alignment: widget.alignment,
+            child: Container(
+              width: 3,
+              height: 52,
+              margin: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: color.withOpacity(.34),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

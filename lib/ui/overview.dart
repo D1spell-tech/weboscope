@@ -87,11 +87,37 @@ class _OverviewScreenState extends State<OverviewScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Icon(icon, size: 19, color: Theme.of(context).colorScheme.secondary),
-              const SizedBox(width: 8),
-              Expanded(child: Text(title, style: Theme.of(context).textTheme.titleSmall)),
-            ]),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 26,
+                  height: 26,
+                  child: Center(
+                    child: Icon(
+                      icon,
+                      size: 21,
+                      color: Theme.of(context).colorScheme.secondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SizedBox(
+                    height: 26,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             Text(value, style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 4),
@@ -131,7 +157,11 @@ class _OverviewScreenState extends State<OverviewScreen> {
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: [
-                    const Icon(Icons.tv, size: 34),
+                    const SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Center(child: Icon(Icons.tv, size: 32)),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -148,14 +178,20 @@ class _OverviewScreenState extends State<OverviewScreen> {
                         ],
                       ),
                     ),
-                    Icon(
-                      Icons.circle,
-                      size: 12,
-                      color: s.ssap.state == LinkState.ready
-                          ? Colors.green
-                          : s.ssap.state == LinkState.standby
-                              ? Colors.indigo
-                              : Colors.redAccent,
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: Center(
+                        child: Icon(
+                          Icons.circle,
+                          size: 10,
+                          color: s.ssap.state == LinkState.ready
+                              ? Colors.green
+                              : s.ssap.state == LinkState.standby
+                                  ? Colors.indigo
+                                  : Colors.redAccent,
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 6),
                     Text(

@@ -86,6 +86,23 @@ class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
 
   @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.s.device.id != widget.s.device.id) {
+      _tab = 0;
+    }
+  }
+
+  void _openRemote(DeviceSession s) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => RemoteFullscreenScreen(s),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final reg = context.watch<Registry>();
     final mgr = context.watch<SessionManager>();
@@ -95,7 +112,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final deviceKey = s.device.id;
     final screens = [
       OverviewScreen(s, key: ValueKey('overview-$deviceKey'), active: _tab == 0),
-      RemoteScreen(s, key: ValueKey('remote-$deviceKey')),
       AppsScreen(s, key: ValueKey('apps-$deviceKey')),
       FilesScreen(s, key: ValueKey('files-$deviceKey')),
       ShellScreen(s, key: ValueKey('shell-$deviceKey')),
@@ -119,7 +135,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: IndexedStack(index: _tab, children: screens),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab, onDestinationSelected: (i) => setState(() => _tab = i),
+        selectedIndex: _tab == 0 ? 0 : _tab + 1,
+        onDestinationSelected: (index) {
+          if (index == 1) {
+            _openRemote(s);
+            return;
+          }
+          setState(() => _tab = index == 0 ? 0 : index - 1);
+        },
         destinations: [
           NavigationDestination(icon: const Icon(Icons.dashboard_outlined), label: tr('overview')),
           NavigationDestination(icon: const Icon(Icons.settings_remote), label: tr('remote')),
