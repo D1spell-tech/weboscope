@@ -32,6 +32,7 @@ class Registry extends ChangeNotifier {
   String? activeId;
   String localePreference = 'system';
   bool allowUnsafeMode = false;
+  bool allowPotentiallyUnsafeTweaks = false;
   bool showSystemApps = false;
   List<DebloatCatalogEntry> customDebloatEntries = [];
 
@@ -94,6 +95,11 @@ class Registry extends ChangeNotifier {
     await _p?.setBool('allowUnsafeMode', value);
     notifyListeners();
   }
+  Future<void> setAllowPotentiallyUnsafeTweaks(bool value) async {
+    allowPotentiallyUnsafeTweaks = value;
+    await _p?.setBool('allowPotentiallyUnsafeTweaks', value);
+    notifyListeners();
+  }
   SharedPreferences? _p;
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -103,6 +109,7 @@ class Registry extends ChangeNotifier {
     }
     activeId = _p!.getString('activeId');
     allowUnsafeMode = _p!.getBool('allowUnsafeMode') ?? false;
+    allowPotentiallyUnsafeTweaks = _p!.getBool('allowPotentiallyUnsafeTweaks') ?? false;
     showSystemApps = _p!.getBool('showSystemApps') ?? false;
     final customList = _p!.getString('customDebloatEntries');
     if (customList != null && customList.isNotEmpty) {

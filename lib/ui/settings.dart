@@ -291,6 +291,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
+              title: Text(tr('allow_unsafe_tweaks')),
+              subtitle: Text(tr('allow_unsafe_tweaks_desc')),
+              value: reg.allowPotentiallyUnsafeTweaks,
+              onChanged: (value) async {
+                if (value && !await confirm(
+                  context,
+                  tr('unsafe_tweaks_confirm_title'),
+                  tr('unsafe_tweaks_confirm_body'),
+                )) return;
+                await reg.setAllowPotentiallyUnsafeTweaks(value);
+              },
+            ),
+            const Divider(),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               title: Text(tr('allow_unsafe_root')),
               subtitle: Text(tr('allow_unsafe_root_desc')),
               value: reg.allowUnsafeMode,

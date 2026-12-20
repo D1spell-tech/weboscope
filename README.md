@@ -24,7 +24,16 @@ Debloat matches IDs against the TV's full `listApps` response. An app appears on
 
 ## Tweaks
 
-The Tweaks screen currently includes reversible promotion, sports-alert, Live Plus (ACR) and content-recommendation settings, plus an opt-in Homebrew Channel `blockUpdates` setting. It writes only settings the TV reports as enabled and verifies each change. Weboscope records the previous value for each supported setting and provides a per-TV rollback action. Update blocking also blocks security and bug-fix firmware updates and takes effect after reboot; it is disabled by default. Rollback restores only recorded Weboscope changes and does not perform a full factory reset or reinstall removed apps.
+Tweaks are grouped by risk:
+
+- **Safe** — reversible promotion, sports-alert, Live Plus (ACR) and content-recommendation settings. Weboscope changes only values reported as enabled, verifies the result and stores the original values in a per-TV journal.
+- **Situational** — Homebrew Channel `blockUpdates`. It also blocks firmware security and bug-fix updates, so use it only for a specific reason. It is off by default and can be reverted from Weboscope.
+- **Potentially unsafe** — third-party launcher installation and its Home-button / boot-start integration. This section is hidden until the user separately enables **Allow potentially unsafe tweaks** in Settings → Advanced settings. This permission is independent from unrestricted root shell access.
+
+The catalogue includes [Launch Home](https://github.com/gprot42/webos-launch-home) (webOS 4.x is reported working), [Luma](https://github.com/ecklf/lg-luma) (webOS 4+), and [Home Chooser](https://github.com/webosbrew/home-chooser), a Home-button selector supporting webOS 4–12. For Luma on webOS 4, install Home Chooser and select Luma there; Home Chooser restores LG Home if it or the selected launcher is removed. Weboscope downloads the latest stable IPK from each project's GitHub Releases, verifies its SHA-256 digest against GitHub's release metadata and validates the package ID before installing it over SSH/Homebrew Channel. Installing a launcher alone does not replace LG Home; Home selection and autostart are configured separately.
+
+Weboscope's rollback journal does not undo launcher-owned boot hooks or Home-button interception. Disable those options inside the launcher before uninstalling it, and do not enable takeover in two launchers simultaneously. A full rollback restores only values recorded by Weboscope; it is not a factory reset and does not reinstall removed apps.
+
 
 ## Security
 
