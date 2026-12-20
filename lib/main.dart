@@ -65,8 +65,10 @@ class WeboscopeApp extends StatelessWidget {
           themeMode: themeMode,
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: const [Locale('en'), Locale('ru')],
-          localeResolutionCallback: (deviceLocale, supportedLocales) {
-            final language = resolveUiLanguage(deviceLocale?.languageCode);
+          localeListResolutionCallback: (deviceLocales, _) {
+            final language = resolveUiLanguageFromLocales(
+              deviceLocales?.map((locale) => locale.languageCode),
+            );
             gLocale = language;
             return Locale(language);
           },

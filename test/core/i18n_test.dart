@@ -13,5 +13,20 @@ void main() {
       expect(resolveUiLanguage('fi'), 'en');
       expect(resolveUiLanguage(null), 'en');
     });
+
+    test('uses the first supported locale from the ordered system list', () {
+      expect(resolveUiLanguageFromLocales(['ru', 'en']), 'ru');
+      expect(resolveUiLanguageFromLocales(['en', 'ru']), 'en');
+    });
+
+    test('skips unsupported preferred locales', () {
+      expect(resolveUiLanguageFromLocales(['et', 'ru', 'en']), 'ru');
+    });
+
+    test('defaults to English when no supported system locale is available', () {
+      expect(resolveUiLanguageFromLocales(null), 'en');
+      expect(resolveUiLanguageFromLocales([]), 'en');
+      expect(resolveUiLanguageFromLocales(['et', 'fi']), 'en');
+    });
   });
 }

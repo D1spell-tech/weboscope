@@ -2,6 +2,16 @@ String gLocale = 'en';
 
 String resolveUiLanguage(String? languageCode) =>
     languageCode?.toLowerCase() == 'ru' ? 'ru' : 'en';
+
+String resolveUiLanguageFromLocales(Iterable<String>? languageCodes) {
+  for (final languageCode in languageCodes ?? const <String>[]) {
+    final language = languageCode.toLowerCase();
+    if (language == 'ru' || language == 'en') {
+      return language;
+    }
+  }
+  return 'en';
+}
 const Map<String, Map<String, String>> _m = {
   'overview': {'ru': 'Обзор', 'en': 'Overview'},
   'system_resources': {'ru': 'Ресурсы телевизора', 'en': 'TV resources'},
