@@ -13,6 +13,16 @@ void main() {
       expect(device.allowInsecureWs, isFalse);
     });
 
+    test('webOS SDK version survives serialization and old data defaults to null', () {
+      final oldDevice = TvDevice.fromJson({'id': 'old', 'name': 'Old', 'ip': '192.0.2.1'});
+      expect(oldDevice.webOsVersion, isNull);
+
+      final device = TvDevice(
+        id: 'tv-sdk', name: 'SDK TV', ip: '192.0.2.2', webOsVersion: '1.4.0',
+      );
+      expect(TvDevice.fromJson(device.toJson()).webOsVersion, '1.4.0');
+    });
+
     test('explicit legacy WS opt-in survives serialization', () {
       final device = TvDevice(
         id: 'tv-2',

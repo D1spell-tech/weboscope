@@ -233,7 +233,7 @@ class UpdateService {
             final range = response.headers.value(HttpHeaders.contentRangeHeader);
             final match = range == null
                 ? null
-                : RegExp(r'^bytes (\\d+)-(\\d+)/(\\d+)$').firstMatch(range);
+                : RegExp(r'^bytes (\d+)-(\d+)/(\d+)).firstMatch(range);
             if (match == null ||
                 int.parse(match.group(1)!) != offset ||
                 int.parse(match.group(3)!) != update.sizeBytes) {
@@ -315,7 +315,109 @@ class UpdateService {
             );
           }
           final delaySeconds = 1 << (attempt - 1);
-          await Future<void>.delayed(Duration(seconds: delaySeconds.clamp(1, 16)));
+          await Future<void>.delayed(Duration(seconds: delaySeconds.clamp(1, 16).toInt()));
+        }
+      }
+      throw const HttpException('Download did not complete.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<String> installApk(File apk) async {
+    if (!await apk.exists() || !apk.path.toLowerCase().endsWith('.apk')) {
+      throw const FormatException('The downloaded APK file is missing or invalid.');
+    }
+    return await _updateChannel.invokeMethod<String>(
+          'installApk',
+          <String, dynamic>{'path': apk.path},
+        ) ??
+        'unknown';
+  }
+}
+).firstMatch(range);
+            if (match == null ||
+                int.parse(match.group(1)!) != offset ||
+                int.parse(match.group(3)!) != update.sizeBytes) {
+              await response.drain<void>();
+              throw const FormatException('The server returned an invalid resume range.');
+            }
+            append = true;
+          } else if (response.statusCode == HttpStatus.ok) {
+            offset = 0;
+          } else if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable) {
+            await response.drain<void>();
+            if (await partial.exists() && await partial.length() == update.sizeBytes) {
+              final digest = (await sha256.bind(partial.openRead()).first).toString();
+              if (digest == update.expectedSha256) {
+                if (await file.exists()) await file.delete();
+                return await partial.rename(file.path);
+              }
+            }
+            await partial.delete();
+            throw HttpException('The server rejected the resume range; restarting download.');
+          } else {
+            await response.drain<void>();
+            throw HttpException(
+              'APK download failed (HTTP ' + response.statusCode.toString() + ').',
+            );
+          }
+
+          final expectedRemaining = update.sizeBytes - offset;
+          if (response.contentLength > expectedRemaining ||
+              response.contentLength > _maxApkBytes) {
+            await response.drain<void>();
+            throw const FormatException('The APK response exceeds the expected size.');
+          }
+
+          final sink = partial.openWrite(
+            mode: append ? FileMode.append : FileMode.write,
+          );
+          var received = offset;
+          try {
+            await for (final chunk in response.timeout(const Duration(seconds: 45))) {
+              received += chunk.length;
+              if (received > update.sizeBytes || received > _maxApkBytes) {
+                throw const FormatException('The APK exceeds the expected size.');
+              }
+              sink.add(chunk);
+              onProgress((received / update.sizeBytes).clamp(0.0, 1.0).toDouble());
+            }
+            await sink.flush();
+          } finally {
+            await sink.close();
+          }
+
+          final actualLength = await partial.length();
+          if (actualLength < update.sizeBytes) {
+            throw const SocketException('The connection ended before the APK finished downloading.');
+          }
+          if (actualLength != update.sizeBytes) {
+            await partial.delete();
+            throw const FormatException('The downloaded APK has an unexpected file size.');
+          }
+
+          final actualHash = (await sha256.bind(partial.openRead()).first).toString();
+          if (actualHash != update.expectedSha256) {
+            await partial.delete();
+            throw const FormatException('APK SHA-256 verification failed.');
+          }
+          if (await file.exists()) await file.delete();
+          final completed = await partial.rename(file.path);
+          onProgress(1.0);
+          return completed;
+        } on FormatException {
+          rethrow;
+        } catch (error) {
+          if (attempt == maxAttempts) {
+            throw HttpException(
+              'Download could not be completed after ' +
+                  maxAttempts.toString() + ' attempts. Partial data is kept for resume. ' +
+                  error.toString(),
+            );
+          }
+          final delaySeconds = 1 << (attempt - 1);
+          await Future<void>.delayed(Duration(seconds: delaySeconds.clamp(1, 16).toInt()));
         }
       }
       throw const HttpException('Download did not complete.');

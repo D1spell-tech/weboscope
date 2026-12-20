@@ -27,6 +27,12 @@ void main() {
       );
     });
 
+    test('reads webOS SDK version independently from firmware', () {
+      expect(webOsVersionFromSystemInfo({'sdkVersion': '1.4.0'}), '1.4.0');
+      expect(webOsVersionFromSystemInfo({'sdkVersion': '4.4.0', 'firmwareVersion': '05.50.70'}), '4.4.0');
+      expect(webOsVersionFromSystemInfo({'sdkVersion': null}), isNull);
+    });
+
     test('does not mistake SDK version or product name for firmware', () {
       expect(
         firmwareVersionFromSystemInfo({

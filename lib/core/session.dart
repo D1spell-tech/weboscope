@@ -145,7 +145,7 @@ class DeviceSession extends ChangeNotifier {
       Log.e('device-info', 'SSAP systemproperty failed for ' + device.ip + ': ' + e.toString());
     }
 
-    if (firmware == null || model == null) {
+    if (firmware == null || model == null || webOsVersion == null) {
       try {
         final sw = await ssap.request('com.webos.service.update/getCurrentSWInformation');
         model ??= modelNameFromSystemInfo(sw);
@@ -171,30 +171,33 @@ class DeviceSession extends ChangeNotifier {
       );
       model = modelNameFromSystemInfo(info);
       firmware = firmwareVersionFromSystemInfo(info);
+      webOsVersion = webOsVersionFromSystemInfo(info);
       Log.i('device-info', 'SSH systemproperty for ' + device.ip +
           ': model=' + (model ?? '?') + ', firmware=' + (firmware ?? '?'));
     } catch (e) {
       Log.e('device-info', 'SSH systemproperty failed for ' + device.ip + ': ' + e.toString());
     }
 
-    if (firmware == null || model == null) {
+    if (firmware == null || model == null || webOsVersion == null) {
       try {
         final sw = await ssh.luna('com.webos.service.update/getCurrentSWInformation', {});
         model ??= modelNameFromSystemInfo(sw);
         firmware ??= firmwareVersionFromSystemInfo(sw);
+        webOsVersion ??= webOsVersionFromSystemInfo(sw);
         Log.i('device-info', 'SSH update service for ' + device.ip +
             ': model=' + (model ?? '?') + ', firmware=' + (firmware ?? '?'));
       } catch (e) {
         Log.e('device-info', 'SSH update service failed for ' + device.ip + ': ' + e.toString());
       }
     }
-    await _applyDeviceInfo(model: model, firmware: firmware);
+    await _applyDeviceInfo(model: model, firmware: firmware, webOsVersion: webOsVersion);
   }
 
   Future<void> refreshDeviceInfo() async {
     await _refreshSystemInfoOverSsap();
     if (device.model == null ||
         device.firmware == null ||
+        device.webOsVersion == null ||
         (device.firmware?.startsWith('webOS ') ?? false)) {
       try {
         await ensureSsh();
