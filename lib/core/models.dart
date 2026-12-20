@@ -13,13 +13,13 @@ class Unsupported extends TvError { Unsupported(super.msg); }
 
 class TvDevice {
   String id, name, ip;
-  String? mac, model, firmware;
+  String? mac, model, firmware, webOsVersion;
   int? wsPort;
   bool? wsSecure;
   bool allowInsecureWs;
   Map<String, bool> caps;
   TvDevice({required this.id, required this.name, required this.ip,
-      this.mac, this.model, this.firmware, this.wsPort, this.wsSecure,
+      this.mac, this.model, this.firmware, this.webOsVersion, this.wsPort, this.wsSecure,
       this.allowInsecureWs = false, Map<String, bool>? caps}) : caps = caps ?? {};
   bool get legacy {
     final m = RegExp(r'^(\d+)').firstMatch(firmware ?? '');
@@ -27,12 +27,14 @@ class TvDevice {
   }
   Map<String, dynamic> toJson() => {
         'id': id, 'name': name, 'ip': ip, 'mac': mac, 'model': model,
-        'firmware': firmware, 'wsPort': wsPort, 'wsSecure': wsSecure,
+        'firmware': firmware, 'webOsVersion': webOsVersion,
+        'wsPort': wsPort, 'wsSecure': wsSecure,
         'allowInsecureWs': allowInsecureWs, 'caps': caps,
       };
   factory TvDevice.fromJson(Map<String, dynamic> j) => TvDevice(
         id: j['id'], name: j['name'], ip: j['ip'], mac: j['mac'],
-        model: j['model'], firmware: j['firmware'], wsPort: j['wsPort'],
+        model: j['model'], firmware: j['firmware'],
+        webOsVersion: j['webOsVersion']?.toString(), wsPort: j['wsPort'],
         wsSecure: j['wsSecure'], allowInsecureWs: j['allowInsecureWs'] == true,
         caps: ((j['caps'] as Map?) ?? {}).map((k, v) => MapEntry(k.toString(), v == true)),
       );

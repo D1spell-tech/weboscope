@@ -15,6 +15,16 @@ String? firmwareVersionFromSystemInfo(Map<String, dynamic> info) {
   return null;
 }
 
+String? webOsVersionFromSystemInfo(Map<String, dynamic> info) {
+  for (final key in ['sdkVersion', 'webOSVersion', 'webosVersion']) {
+    final value = info[key]?.toString().trim();
+    if (value != null && value.isNotEmpty && value.toLowerCase() != 'null') {
+      return value;
+    }
+  }
+  return null;
+}
+
 String? modelNameFromSystemInfo(Map<String, dynamic> info) {
   for (final key in ['modelName', 'model_name']) {
     final value = info[key]?.toString().trim();

@@ -249,22 +249,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ]),
       ]))),
       Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${tr('model')}: ${s.device.model ?? "?"}  ${tr('firmware')}: ${s.device.firmware ?? "?"}'),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            onPressed: () async {
-              try {
-                await s.refreshDeviceInfo();
-                if (context.mounted) snack(context, tr('device_info_refreshed'));
-              } catch (error) {
-                if (context.mounted) snack(context, error.toString());
-              }
-            },
-            icon: const Icon(Icons.refresh, size: 17),
-            label: Text(tr('refresh_device_info')),
-          ),
-        ),
+        Text('${tr('model')}: ${s.device.model ?? "?"}'),
+        Text('${tr('firmware')}: ${s.device.firmware ?? "?"}'),
+        Text('${tr('webos_version')}: ${s.device.webOsVersion ?? "?"}'),
         Text('${tr('ssh')}: ${s.sshOk ? tr('connected') : "${tr('no')} (${s.sshError ?? ""})"}'),
         const SizedBox(height: 8),
         Text(tr('caps')),
@@ -275,6 +262,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(width: 8),
         Expanded(child: OutlinedButton.icon(onPressed: () async { if (await confirm(context, tr('forget_q'), tr('forget_body'))) await mgr.forget(s.device.id); }, icon: const Icon(Icons.delete_forever), label: Text(tr('forget')))),
       ]),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: () async {
+          try {
+            await s.refreshDeviceInfo();
+            if (context.mounted) snack(context, tr('device_info_refreshed'));
+          } catch (error) {
+            if (context.mounted) snack(context, error.toString());
+          }
+        },
+        icon: const Icon(Icons.refresh, size: 17),
+        label: Text(tr('refresh_device_info')),
+      ),
       const SizedBox(height: 8),
       OutlinedButton.icon(onPressed: () { final p = Log.path; if (p != null) Share.shareXFiles([XFile(p)]); }, icon: const Icon(Icons.bug_report), label: Text(tr('export_log'))),
       const SizedBox(height: 12),

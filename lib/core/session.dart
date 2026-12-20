@@ -102,7 +102,7 @@ class DeviceSession extends ChangeNotifier {
     }
     notifyListeners();
   }
-  Future<void> _applyDeviceInfo({String? model, String? firmware}) async {
+  Future<void> _applyDeviceInfo({String? model, String? firmware, String? webOsVersion}) async {
     var changed = false;
     if (model != null && model.isNotEmpty && device.model != model) {
       device.model = model;
@@ -117,6 +117,10 @@ class DeviceSession extends ChangeNotifier {
       device.firmware = null;
       changed = true;
     }
+    if (webOsVersion != null && webOsVersion.isNotEmpty && device.webOsVersion != webOsVersion) {
+      device.webOsVersion = webOsVersion;
+      changed = true;
+    }
     if (changed) {
       await registry.save();
       notifyListeners();
@@ -126,6 +130,7 @@ class DeviceSession extends ChangeNotifier {
   Future<void> _refreshSystemInfoOverSsap() async {
     String? model;
     String? firmware;
+    String? webOsVersion;
     try {
       final info = await ssap.request(
         'com.webos.service.tv.systemproperty/getSystemInfo',
@@ -133,6 +138,7 @@ class DeviceSession extends ChangeNotifier {
       );
       model = modelNameFromSystemInfo(info);
       firmware = firmwareVersionFromSystemInfo(info);
+      webOsVersion = webOsVersionFromSystemInfo(info);
       Log.i('device-info', 'SSAP systemproperty for ' + device.ip +
           ': model=' + (model ?? '?') + ', firmware=' + (firmware ?? '?'));
     } catch (e) {
@@ -144,18 +150,20 @@ class DeviceSession extends ChangeNotifier {
         final sw = await ssap.request('com.webos.service.update/getCurrentSWInformation');
         model ??= modelNameFromSystemInfo(sw);
         firmware ??= firmwareVersionFromSystemInfo(sw);
+        webOsVersion ??= webOsVersionFromSystemInfo(sw);
         Log.i('device-info', 'SSAP update service for ' + device.ip +
             ': model=' + (model ?? '?') + ', firmware=' + (firmware ?? '?'));
       } catch (e) {
         Log.e('device-info', 'SSAP update service failed for ' + device.ip + ': ' + e.toString());
       }
     }
-    await _applyDeviceInfo(model: model, firmware: firmware);
+    await _applyDeviceInfo(model: model, firmware: firmware, webOsVersion: webOsVersion);
   }
 
   Future<void> _refreshSystemInfoOverSsh() async {
     String? model;
     String? firmware;
+    String? webOsVersion;
     try {
       final info = await ssh.luna(
         'com.webos.service.tv.systemproperty/getSystemInfo',

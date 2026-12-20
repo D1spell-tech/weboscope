@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -180,70 +181,144 @@ class UpdateService {
         uri.host.toLowerCase() != 'github.com') {
       throw const FormatException('The APK URL is invalid.');
     }
-    if (update.sizeBytes > _maxApkBytes) {
-      throw const FormatException('The APK exceeds the allowed download size.');
+    if (update.sizeBytes <= 0 || update.sizeBytes > _maxApkBytes) {
+      throw const FormatException('The APK size is missing or exceeds the allowed limit.');
     }
 
     final directory = await getTemporaryDirectory();
-    final file = File(
-      directory.path +
-          Platform.pathSeparator +
-          'weboscope-update-' +
-          update.buildNumber.toString() +
-          '.apk',
-    );
-    if (await file.exists()) await file.delete();
+    final suffix = update.buildNumber.toString();
+    final file = File(directory.path + Platform.pathSeparator +
+        'weboscope-update-' + suffix + '.apk');
+    final partial = File(directory.path + Platform.pathSeparator +
+        'weboscope-update-' + suffix + '.apk.part');
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 25)
+      ..idleTimeout = const Duration(seconds: 45);
+    const maxAttempts = 6;
     try {
-      final request = await client
-          .getUrl(uri)
-          .timeout(const Duration(seconds: 30));
-      request.headers.set(HttpHeaders.userAgentHeader, 'Weboscope-Android-Updater');
-      final response = await request.close().timeout(const Duration(seconds: 60));
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException(
-          'APK download failed (HTTP ' + response.statusCode.toString() + ').',
-        );
-      }
-      final expectedLength = response.contentLength;
-      if (expectedLength > _maxApkBytes) {
-        throw const FormatException('The APK exceeds the allowed download size.');
-      }
-
-      final sink = file.openWrite();
-      var received = 0;
-      try {
-        await for (final chunk in response) {
-          received += chunk.length;
-          if (received > _maxApkBytes) {
-            throw const FormatException('The APK exceeds the allowed download size.');
-          }
-          sink.add(chunk);
-          if (expectedLength > 0) {
-            onProgress((received / expectedLength).clamp(0.0, 1.0).toDouble());
-          }
+      for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+        var offset = await partial.exists() ? await partial.length() : 0;
+        if (offset > update.sizeBytes || offset > _maxApkBytes) {
+          await partial.delete();
+          offset = 0;
         }
-        await sink.flush();
-      } finally {
-        await sink.close();
-      }
 
-      if (received == 0 ||
-          (expectedLength > 0 && received != expectedLength) ||
-          (update.sizeBytes > 0 && received != update.sizeBytes)) {
-        throw const FormatException('The downloaded APK has an unexpected file size.');
-      }
+        if (offset == update.sizeBytes) {
+          final digest = (await sha256.bind(partial.openRead()).first).toString();
+          if (digest == update.expectedSha256) {
+            if (await file.exists()) await file.delete();
+            return await partial.rename(file.path);
+          }
+          await partial.delete();
+          throw const FormatException('APK SHA-256 verification failed.');
+        }
 
-      final actualHash = (await sha256.bind(file.openRead()).first).toString();
-      if (actualHash != update.expectedSha256) {
-        throw const FormatException('APK SHA-256 verification failed.');
+        try {
+          final request = await client.getUrl(uri).timeout(
+                const Duration(seconds: 25),
+              );
+          request.headers
+            ..set(HttpHeaders.userAgentHeader, 'Weboscope-Android-Updater')
+            ..set(HttpHeaders.acceptEncodingHeader, 'identity');
+          if (offset > 0) {
+            request.headers.set(HttpHeaders.rangeHeader, 'bytes=' + offset.toString() + '-');
+          }
+
+          final response = await request.close().timeout(
+                const Duration(seconds: 45),
+              );
+          var append = false;
+          if (response.statusCode == HttpStatus.partialContent) {
+            final range = response.headers.value(HttpHeaders.contentRangeHeader);
+            final match = range == null
+                ? null
+                : RegExp(r'^bytes (\\d+)-(\\d+)/(\\d+)$').firstMatch(range);
+            if (match == null ||
+                int.parse(match.group(1)!) != offset ||
+                int.parse(match.group(3)!) != update.sizeBytes) {
+              await response.drain<void>();
+              throw const FormatException('The server returned an invalid resume range.');
+            }
+            append = true;
+          } else if (response.statusCode == HttpStatus.ok) {
+            offset = 0;
+          } else if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable) {
+            await response.drain<void>();
+            if (await partial.exists() && await partial.length() == update.sizeBytes) {
+              final digest = (await sha256.bind(partial.openRead()).first).toString();
+              if (digest == update.expectedSha256) {
+                if (await file.exists()) await file.delete();
+                return await partial.rename(file.path);
+              }
+            }
+            await partial.delete();
+            throw HttpException('The server rejected the resume range; restarting download.');
+          } else {
+            await response.drain<void>();
+            throw HttpException(
+              'APK download failed (HTTP ' + response.statusCode.toString() + ').',
+            );
+          }
+
+          final expectedRemaining = update.sizeBytes - offset;
+          if (response.contentLength > expectedRemaining ||
+              response.contentLength > _maxApkBytes) {
+            await response.drain<void>();
+            throw const FormatException('The APK response exceeds the expected size.');
+          }
+
+          final sink = partial.openWrite(
+            mode: append ? FileMode.append : FileMode.write,
+          );
+          var received = offset;
+          try {
+            await for (final chunk in response.timeout(const Duration(seconds: 45))) {
+              received += chunk.length;
+              if (received > update.sizeBytes || received > _maxApkBytes) {
+                throw const FormatException('The APK exceeds the expected size.');
+              }
+              sink.add(chunk);
+              onProgress((received / update.sizeBytes).clamp(0.0, 1.0).toDouble());
+            }
+            await sink.flush();
+          } finally {
+            await sink.close();
+          }
+
+          final actualLength = await partial.length();
+          if (actualLength < update.sizeBytes) {
+            throw const SocketException('The connection ended before the APK finished downloading.');
+          }
+          if (actualLength != update.sizeBytes) {
+            await partial.delete();
+            throw const FormatException('The downloaded APK has an unexpected file size.');
+          }
+
+          final actualHash = (await sha256.bind(partial.openRead()).first).toString();
+          if (actualHash != update.expectedSha256) {
+            await partial.delete();
+            throw const FormatException('APK SHA-256 verification failed.');
+          }
+          if (await file.exists()) await file.delete();
+          final completed = await partial.rename(file.path);
+          onProgress(1.0);
+          return completed;
+        } on FormatException {
+          rethrow;
+        } catch (error) {
+          if (attempt == maxAttempts) {
+            throw HttpException(
+              'Download could not be completed after ' +
+                  maxAttempts.toString() + ' attempts. Partial data is kept for resume. ' +
+                  error.toString(),
+            );
+          }
+          final delaySeconds = 1 << (attempt - 1);
+          await Future<void>.delayed(Duration(seconds: delaySeconds.clamp(1, 16)));
+        }
       }
-      onProgress(1.0);
-      return file;
-    } catch (_) {
-      if (await file.exists()) await file.delete();
-      rethrow;
+      throw const HttpException('Download did not complete.');
     } finally {
       client.close(force: true);
     }

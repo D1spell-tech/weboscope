@@ -135,6 +135,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: IndexedStack(index: _tab, children: screens),
       bottomNavigationBar: NavigationBar(
+        height: 66,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         selectedIndex: _tab == 0 ? 0 : _tab + 1,
         onDestinationSelected: (index) {
           if (index == 1) {
@@ -144,12 +146,12 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() => _tab = index == 0 ? 0 : index - 1);
         },
         destinations: [
-          NavigationDestination(icon: const Icon(Icons.dashboard_outlined), label: tr('overview')),
-          NavigationDestination(icon: const Icon(Icons.settings_remote), label: tr('remote')),
-          NavigationDestination(icon: const Icon(Icons.apps), label: tr('apps')),
-          NavigationDestination(icon: const Icon(Icons.folder), label: tr('files')),
-          NavigationDestination(icon: const Icon(Icons.terminal), label: tr('shell')),
-          NavigationDestination(icon: const Icon(Icons.settings), label: tr('settings')),
+          NavigationDestination(icon: const Icon(Icons.dashboard_outlined, size: 22), label: tr('overview')),
+          NavigationDestination(icon: const Icon(Icons.settings_remote, size: 22), label: tr('remote')),
+          NavigationDestination(icon: const Icon(Icons.apps, size: 22), label: tr('nav_apps')),
+          NavigationDestination(icon: const Icon(Icons.folder, size: 22), label: tr('files')),
+          NavigationDestination(icon: const Icon(Icons.terminal, size: 22), label: tr('shell')),
+          NavigationDestination(icon: const Icon(Icons.settings, size: 22), label: tr('nav_settings')),
         ],
       ),
     );
