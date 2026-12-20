@@ -63,14 +63,10 @@ class _ShellScreenState extends State<ShellScreen> {
       builder: (context, _) => Column(
         children: [
           StatusBanner(session),
-          Container(
-            width: double.infinity,
-            color: (unsafe ? Colors.orange : Colors.green).withOpacity(.12),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            child: Text(
-              unsafe ? tr('shell_unsafe_mode') : tr('shell_safe_mode'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+          CollapsibleNotice(
+            title: tr(unsafe ? 'shell_unsafe_info_title' : 'shell_safe_info_title'),
+            message: tr(unsafe ? 'shell_unsafe_mode' : 'shell_safe_mode'),
+            initiallyExpanded: unsafe,
           ),
           Expanded(
             child: ListView(

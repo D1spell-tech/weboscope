@@ -1,3 +1,4 @@
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -29,18 +30,49 @@ class WeboscopeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final registry = context.watch<Registry>();
-    return MaterialApp(
-      title: 'Weboscope', debugShowCheckedModeBanner: false,
-      locale: registry.localePreference == 'system' ? null : Locale(registry.localePreference),
-      theme: ThemeData(colorSchemeSeed: Colors.teal, brightness: Brightness.dark, useMaterial3: true),
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      supportedLocales: const [Locale('en'), Locale('ru')],
-      localeResolutionCallback: (deviceLocale, supportedLocales) {
-        final language = resolveUiLanguage(deviceLocale?.languageCode);
-        gLocale = language;
-        return Locale(language);
+    final themeMode = switch (registry.themeModePreference) {
+      'system' => ThemeMode.system,
+      'light' => ThemeMode.light,
+      _ => ThemeMode.dark,
+    };
+
+    return DynamicColorBuilder(
+      builder: (lightDynamic, darkDynamic) {
+        final seedColor = switch (registry.themeColorPreference) {
+          'blue' => Colors.blue,
+          'indigo' => Colors.indigo,
+          'green' => Colors.green,
+          'orange' => Colors.deepOrange,
+          'rose' => Colors.pink,
+          _ => Colors.teal,
+        };
+
+        ThemeData buildTheme(Brightness brightness, ColorScheme? dynamicScheme) {
+          final scheme = registry.themeColorPreference == 'dynamic' && dynamicScheme != null
+              ? dynamicScheme
+              : ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness);
+          return ThemeData(colorScheme: scheme, useMaterial3: true);
+        }
+
+        return MaterialApp(
+          title: 'Weboscope',
+          debugShowCheckedModeBanner: false,
+          locale: registry.localePreference == 'system'
+              ? null
+              : Locale(registry.localePreference),
+          theme: buildTheme(Brightness.light, lightDynamic),
+          darkTheme: buildTheme(Brightness.dark, darkDynamic),
+          themeMode: themeMode,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('en'), Locale('ru')],
+          localeResolutionCallback: (deviceLocale, supportedLocales) {
+            final language = resolveUiLanguage(deviceLocale?.languageCode);
+            gLocale = language;
+            return Locale(language);
+          },
+          home: const RootScreen(),
+        );
       },
-      home: const RootScreen(),
     );
   }
 }

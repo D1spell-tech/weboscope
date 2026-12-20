@@ -134,11 +134,9 @@ class _FilesScreenState extends State<FilesScreen> {
         children: [
           StatusBanner(s),
           if (!s.registry.allowUnsafeMode)
-            Container(
-              width: double.infinity,
-              color: Theme.of(context).colorScheme.secondaryContainer.withOpacity(.35),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Text(tr('files_safe_root_note'), style: Theme.of(context).textTheme.bodySmall),
+            CollapsibleNotice(
+              title: tr('files_safe_info_title'),
+              message: tr('files_safe_root_note'),
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

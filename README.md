@@ -2,6 +2,8 @@
 
 **[Русский](README.ru.md)**
 
+[![Latest release](https://img.shields.io/github/v/release/D1spell-tech/weboscope?display_name=tag)](https://github.com/D1spell-tech/weboscope/releases/latest) [![CI](https://img.shields.io/github/actions/workflow/status/D1spell-tech/weboscope/build.yml?branch=main&label=CI)](https://github.com/D1spell-tech/weboscope/actions/workflows/build.yml) [![Downloads](https://img.shields.io/github/downloads/D1spell-tech/weboscope/total?label=downloads)](https://github.com/D1spell-tech/weboscope/releases) [![License](https://img.shields.io/github/license/D1spell-tech/weboscope)](LICENSE) [![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](https://developer.android.com/) [![Flutter](https://img.shields.io/badge/built%20with-Flutter-02569B?logo=flutter&logoColor=white)](https://flutter.dev/)
+
 An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, files, root shell, debloat, IPK install. No LG cloud.
 
 ## Features

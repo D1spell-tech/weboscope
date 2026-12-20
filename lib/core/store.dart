@@ -34,6 +34,8 @@ class Registry extends ChangeNotifier {
   bool allowUnsafeMode = false;
   bool allowPotentiallyUnsafeTweaks = false;
   bool showSystemApps = false;
+  String themeModePreference = 'dark';
+  String themeColorPreference = 'teal';
   List<DebloatCatalogEntry> customDebloatEntries = [];
 
   Future<void> setCustomDebloatEntries(List<DebloatCatalogEntry> entries) async {
@@ -90,6 +92,20 @@ class Registry extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setThemeModePreference(String value) async {
+    if (!{'system', 'light', 'dark'}.contains(value)) return;
+    themeModePreference = value;
+    await _p?.setString('themeModePreference', value);
+    notifyListeners();
+  }
+
+  Future<void> setThemeColorPreference(String value) async {
+    if (!{'dynamic', 'teal', 'blue', 'indigo', 'green', 'orange', 'rose'}.contains(value)) return;
+    themeColorPreference = value;
+    await _p?.setString('themeColorPreference', value);
+    notifyListeners();
+  }
+
   Future<void> setAllowUnsafeMode(bool value) async {
     allowUnsafeMode = value;
     await _p?.setBool('allowUnsafeMode', value);
@@ -111,6 +127,14 @@ class Registry extends ChangeNotifier {
     allowUnsafeMode = _p!.getBool('allowUnsafeMode') ?? false;
     allowPotentiallyUnsafeTweaks = _p!.getBool('allowPotentiallyUnsafeTweaks') ?? false;
     showSystemApps = _p!.getBool('showSystemApps') ?? false;
+    final savedThemeMode = _p!.getString('themeModePreference');
+    themeModePreference = {'system', 'light', 'dark'}.contains(savedThemeMode)
+        ? savedThemeMode!
+        : 'dark';
+    final savedThemeColor = _p!.getString('themeColorPreference');
+    themeColorPreference = {
+      'dynamic', 'teal', 'blue', 'indigo', 'green', 'orange', 'rose'
+    }.contains(savedThemeColor) ? savedThemeColor! : 'teal';
     final customList = _p!.getString('customDebloatEntries');
     if (customList != null && customList.isNotEmpty) {
       try {

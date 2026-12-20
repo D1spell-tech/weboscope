@@ -182,17 +182,12 @@ class _DebloatScreenState extends State<DebloatScreen> {
 
           return Column(
             children: [
-              Container(
-                width: double.infinity,
-                color: Theme.of(context).colorScheme.secondaryContainer.withOpacity(.55),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                child: Text(
-                  tr('debloat_catalog_note') + '\n' +
-                      tr('debloat_custom_count') + ': ' +
-                      customEntries.length.toString() + '. ' +
-                      tr('manage_custom_list_hint'),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+              CollapsibleNotice(
+                title: tr('debloat_info_title'),
+                message: tr('debloat_catalog_note') + '\n' +
+                    tr('debloat_custom_count') + ': ' +
+                    customEntries.length.toString() + '. ' +
+                    tr('manage_custom_list_hint'),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),

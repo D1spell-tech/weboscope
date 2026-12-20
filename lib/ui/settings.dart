@@ -152,6 +152,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ]))),
       Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr('appearance'), style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              Text(tr('theme_mode')),
+              DropdownButton<String>(
+                isExpanded: true,
+                value: reg.themeModePreference,
+                items: [
+                  DropdownMenuItem(value: 'system', child: Text(tr('theme_system'))),
+                  DropdownMenuItem(value: 'light', child: Text(tr('theme_light'))),
+                  DropdownMenuItem(value: 'dark', child: Text(tr('theme_dark'))),
+                ],
+                onChanged: (value) {
+                  if (value != null) reg.setThemeModePreference(value);
+                },
+              ),
+              const SizedBox(height: 4),
+              Text(tr('theme_color')),
+              DropdownButton<String>(
+                isExpanded: true,
+                value: reg.themeColorPreference,
+                items: [
+                  DropdownMenuItem(value: 'dynamic', child: Text(tr('theme_dynamic'))),
+                  DropdownMenuItem(value: 'teal', child: Text(tr('theme_teal'))),
+                  DropdownMenuItem(value: 'blue', child: Text(tr('theme_blue'))),
+                  DropdownMenuItem(value: 'indigo', child: Text(tr('theme_indigo'))),
+                  DropdownMenuItem(value: 'green', child: Text(tr('theme_green'))),
+                  DropdownMenuItem(value: 'orange', child: Text(tr('theme_orange'))),
+                  DropdownMenuItem(value: 'rose', child: Text(tr('theme_rose'))),
+                ],
+                onChanged: (value) {
+                  if (value != null) reg.setThemeColorPreference(value);
+                },
+              ),
+              Text(
+                tr('theme_dynamic_desc'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+      Card(
         child: SwitchListTile(
           title: Text(tr('show_system_apps')),
           subtitle: Text(tr('show_system_apps_desc')),
