@@ -28,5 +28,16 @@ void main() {
       expect(resolveUiLanguageFromLocales([]), 'en');
       expect(resolveUiLanguageFromLocales(['et', 'fi']), 'en');
     });
+
+    test('system preference follows the supplied device locales', () {
+      expect(resolveUiLanguagePreference('system', ['ru']), 'ru');
+      expect(resolveUiLanguagePreference('system', ['et', 'ru']), 'ru');
+      expect(resolveUiLanguagePreference('system', ['fi']), 'en');
+    });
+
+    test('manual language preference overrides system locales', () {
+      expect(resolveUiLanguagePreference('en', ['ru']), 'en');
+      expect(resolveUiLanguagePreference('ru', ['en']), 'ru');
+    });
   });
 }

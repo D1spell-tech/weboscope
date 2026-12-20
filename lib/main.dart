@@ -25,11 +25,49 @@ void main() async {
   runApp(MultiProvider(providers: [ChangeNotifierProvider.value(value: registry), ChangeNotifierProvider.value(value: manager)], child: const WeboscopeApp()));
 }
 
-class WeboscopeApp extends StatelessWidget {
+class WeboscopeApp extends StatefulWidget {
   const WeboscopeApp({super.key});
+
+  @override
+  State<WeboscopeApp> createState() => _WeboscopeAppState();
+}
+
+class _WeboscopeAppState extends State<WeboscopeApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    final registry = context.read<Registry>();
+    final language = resolveUiLanguagePreference(
+      registry.localePreference,
+      locales?.map((locale) => locale.languageCode),
+    );
+    if (language != gLocale) {
+      setState(() => gLocale = language);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final registry = context.watch<Registry>();
+    final platformLocales = WidgetsBinding.instance.platformDispatcher.locales;
+    final language = resolveUiLanguagePreference(
+      registry.localePreference,
+      platformLocales.map((locale) => locale.languageCode),
+    );
+    // Keep the legacy translation helper in sync before building the app UI.
+    gLocale = language;
+
     final themeMode = switch (registry.themeModePreference) {
       'system' => ThemeMode.system,
       'light' => ThemeMode.light,
@@ -57,21 +95,12 @@ class WeboscopeApp extends StatelessWidget {
         return MaterialApp(
           title: 'Weboscope',
           debugShowCheckedModeBanner: false,
-          locale: registry.localePreference == 'system'
-              ? null
-              : Locale(registry.localePreference),
+          locale: Locale(language),
           theme: buildTheme(Brightness.light, lightDynamic),
           darkTheme: buildTheme(Brightness.dark, darkDynamic),
           themeMode: themeMode,
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: const [Locale('en'), Locale('ru')],
-          localeListResolutionCallback: (deviceLocales, _) {
-            final language = resolveUiLanguageFromLocales(
-              deviceLocales?.map((locale) => locale.languageCode),
-            );
-            gLocale = language;
-            return Locale(language);
-          },
           home: const RootScreen(),
         );
       },

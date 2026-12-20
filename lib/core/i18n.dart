@@ -12,6 +12,16 @@ String resolveUiLanguageFromLocales(Iterable<String>? languageCodes) {
   }
   return 'en';
 }
+
+String resolveUiLanguagePreference(
+  String preference,
+  Iterable<String>? systemLanguageCodes,
+) {
+  if (preference == 'ru' || preference == 'en') {
+    return preference;
+  }
+  return resolveUiLanguageFromLocales(systemLanguageCodes);
+}
 const Map<String, Map<String, String>> _m = {
   'overview': {'ru': 'Обзор', 'en': 'Overview'},
   'system_resources': {'ru': 'Ресурсы телевизора', 'en': 'TV resources'},
