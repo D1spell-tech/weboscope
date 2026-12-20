@@ -63,6 +63,21 @@ void main() {
     }
   });
 
+  test('rejects non-string IDs and categories', () {
+    expect(
+      () => parseCustomDebloatList(
+        '{"version":1,"apps":[{"id":123,"category":"video"}]}',
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => parseCustomDebloatList(
+        '{"version":1,"apps":[{"id":"x","category":4}]}',
+      ),
+      throwsFormatException,
+    );
+  });
+
   test('rejects duplicate IDs, unknown categories and malformed schemas', () {
     expect(
       () => parseCustomDebloatList(

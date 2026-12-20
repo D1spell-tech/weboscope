@@ -906,6 +906,10 @@ class DeviceSession extends ChangeNotifier {
         // Persist the original value before attempting the write: a timeout or
         // transport error can happen after the TV has applied the setting.
         settings.putIfAbsent(key, () => cur);
+        // Persist the original value before the remote write. This makes the
+        // change recoverable even if SSH drops or the app is killed mid-operation.
+        j['settings'] = settings;
+        await registry.setJournal(device.id, j);
         await ssh.luna(
           'com.webos.settingsservice/setSystemSettings',
           {'category': ck[0], 'settings': {ck[1]: 'off'}},

@@ -152,7 +152,7 @@ const Map<String, Map<String, String>> _m = {
   },
   'support_copy_address': {'ru': 'Скопировать адрес', 'en': 'Copy address'},
   'support_crypto_note': {'ru': 'Перед отправкой проверьте сеть и адрес. Криптовалютные переводы необратимы.', 'en': 'Double-check the network and address before sending. Cryptocurrency transfers are irreversible.'},
-  'disclaimer': {'ru': 'Только доверенная локальная сеть. Root может лишить гарантии. Отключите автообновление прошивки. Telnet Homebrew Channel — неаутентифицированный root-shell: используйте SSH.', 'en': 'Trusted LAN only. Root may void warranty. Disable firmware auto-update. Homebrew Channel telnet is an unauthenticated root shell: use SSH.'},
+  'disclaimer': {'ru': 'Только доверенная локальная сеть. Root может лишить гарантии. Блокировка обновлений лишает телевизор исправлений безопасности. Telnet Homebrew Channel — неаутентифицированный root-shell: используйте SSH.', 'en': 'Trusted LAN only. Root may void warranty. Blocking updates also blocks security fixes. Homebrew Channel telnet is an unauthenticated root shell: use SSH.'},
   'language': {'ru': 'Язык', 'en': 'Language'},
   'language_system': {'ru': 'Как в системе', 'en': 'System default'},
   'allow_insecure_ws': {'ru': 'Разрешить незашифрованный WS', 'en': 'Allow unencrypted WS'},

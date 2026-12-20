@@ -62,8 +62,13 @@ List<DebloatCatalogEntry> parseCustomDebloatList(String source) {
     if (raw is! Map) {
       throw const FormatException('Each custom list item must be an object');
     }
-    final id = raw['id']?.toString().trim() ?? '';
-    final categoryName = raw['category']?.toString().trim().toLowerCase() ?? '';
+    final rawId = raw['id'];
+    final rawCategory = raw['category'];
+    if (rawId is! String || rawCategory is! String) {
+      throw const FormatException('Each custom list item needs string id and category fields');
+    }
+    final id = rawId.trim();
+    final categoryName = rawCategory.trim().toLowerCase();
     final category = DebloatCategory.values
         .where((value) => value.name == categoryName)
         .firstOrNull;
