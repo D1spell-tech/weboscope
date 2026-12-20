@@ -36,6 +36,12 @@ const Map<String, Map<String, String>> _m = {
   'cancel': {'ru': 'Отмена', 'en': 'Cancel'},
   'confirm': {'ru': 'Подтвердить', 'en': 'Confirm'},
   'search_app': {'ru': 'Поиск приложения', 'en': 'Search app'},
+  'show_system_apps': {'ru': 'Показывать системные приложения', 'en': 'Show system apps'},
+  'show_system_apps_desc': {
+    'ru': 'По умолчанию системные и неудаляемые приложения скрыты на вкладке «Приложения». Включите, чтобы увидеть их.',
+    'en': 'System and non-removable apps are hidden from the Apps tab by default. Enable this to show them.',
+  },
+  'system_app': {'ru': 'Системное приложение', 'en': 'System app'},
   'install_ipk': {'ru': 'Установить IPK', 'en': 'Install IPK'},
   'installing': {'ru': 'Установка IPK', 'en': 'Installing IPK'},
   'preparing': {'ru': 'Подготовка...', 'en': 'Preparing...'},

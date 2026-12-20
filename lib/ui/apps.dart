@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../core/i18n.dart';
 import '../core/session.dart';
+import '../core/store.dart';
 import 'common.dart';
 import 'debloat.dart';
 
@@ -17,69 +19,116 @@ class AppsScreen extends StatefulWidget {
 class _AppsScreenState extends State<AppsScreen> {
   String _q = ''; bool _loading = false;
   @override
-  void initState() { super.initState(); WidgetsBinding.instance.addPostFrameCallback((_) => _refresh()); }
-  Future<void> _refresh() async { setState(() => _loading = true); await guard(context, widget.s.refreshApps); if (mounted) setState(() => _loading = false); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+  }
+
+  @override
+  void didUpdateWidget(covariant AppsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.s != widget.s) {
+      _q = '';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refresh();
+      });
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    setState(() => _loading = true);
+    await guard(context, widget.s.refreshApps);
+    if (mounted) setState(() => _loading = false);
+  }
+
   bool _installing = false;
 
   Future<void> _install() async {
     if (_installing) return;
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['ipk'],
-      withData: true,
-    );
-    if (result == null || result.files.isEmpty) return;
-
-    final picked = result.files.single;
-    if (picked.size <= 0 || picked.size > 250 * 1024 * 1024) {
-      if (mounted) snack(context, tr('ipk_invalid_size'));
-      return;
-    }
-
-    Uint8List? bytes = picked.bytes;
-    try {
-      if (bytes == null && picked.path != null) {
-        bytes = await File(picked.path!).readAsBytes();
-      }
-    } catch (error) {
-      if (mounted) snack(context, tr('ipk_file_read_error') + ': ' + error.toString());
-      return;
-    }
-    if (bytes == null || bytes.isEmpty) {
-      if (mounted) snack(context, tr('ipk_file_unreadable'));
-      return;
-    }
+    setState(() => _installing = true);
 
     final status = ValueNotifier<String>(tr('ipk_reading'));
-    setState(() => _installing = true);
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        title: Text(tr('installing')),
-        content: ValueListenableBuilder<String>(
-          valueListenable: status,
-          builder: (_, value, __) => Text(value),
-        ),
-      ),
-    );
+    var dialogShown = false;
+    var installed = false;
+    String? failure;
+
     try {
-      await widget.s.installIpk(bytes, picked.name, (value) => status.value = value);
-      if (mounted) snack(context, tr('installed'));
-    } catch (error) {
-      if (mounted) snack(context, error.toString());
+      Log.i('ipk', 'Opening Android document picker');
+      // FileType.custom may hide .ipk when Android document providers report
+      // generic MIME types. Select any document and validate it as an IPK.
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+
+      final picked = result.files.single;
+      Log.i('ipk', 'Selected file: name=${picked.name}, size=${picked.size}, pathAvailable=${picked.path != null}');
+      if (picked.size <= 0 || picked.size > 250 * 1024 * 1024) {
+        throw TvError(tr('ipk_invalid_size'));
+      }
+
+      Uint8List? bytes = picked.bytes;
+      if ((bytes == null || bytes.isEmpty) && picked.path != null) {
+        bytes = await File(picked.path!).readAsBytes();
+      }
+      if (bytes == null || bytes.isEmpty) {
+        throw TvError(tr('ipk_file_unreadable'));
+      }
+      if (bytes.length > 250 * 1024 * 1024) {
+        throw TvError(tr('ipk_invalid_size'));
+      }
+
+      if (!mounted) return;
+      unawaited(showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => AlertDialog(
+          title: Text(tr('installing')),
+          content: ValueListenableBuilder<String>(
+            valueListenable: status,
+            builder: (_, value, __) => Text(value),
+          ),
+        ),
+      ));
+      dialogShown = true;
+
+      await widget.s.installIpk(
+        bytes,
+        picked.name,
+        (value) => status.value = value,
+      );
+      installed = true;
+    } catch (error, stack) {
+      failure = error.toString();
+      Log.e('ipk', 'Install flow failed: $failure\n$stack');
     } finally {
-      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+      if (dialogShown && mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
       status.dispose();
-      if (mounted) setState(() => _installing = false);
+      if (mounted) {
+        setState(() => _installing = false);
+        if (installed) {
+          snack(context, tr('installed'));
+        } else if (failure != null) {
+          snack(context, failure);
+        }
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = widget.s;
+    final showSystemApps = context.watch<Registry>().showSystemApps;
     return ListenableBuilder(listenable: s, builder: (context, _) {
-      final apps = s.apps.where((a) => a.title.toLowerCase().contains(_q.toLowerCase()) || a.id.toLowerCase().contains(_q.toLowerCase())).toList();
+      final apps = s.apps.where((a) =>
+        (showSystemApps || !a.isSystemApp) &&
+        (a.title.toLowerCase().contains(_q.toLowerCase()) ||
+            a.id.toLowerCase().contains(_q.toLowerCase()))
+      ).toList();
       return Column(children: [
         StatusBanner(s),
         Padding(padding: const EdgeInsets.all(8), child: Row(children: [
@@ -102,11 +151,14 @@ class _AppsScreenState extends State<AppsScreen> {
           IconButton(tooltip: tr('debloat'), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DebloatScreen(s))), icon: const Icon(Icons.cleaning_services)),
         ])),
         if (_loading) const LinearProgressIndicator(),
-        Expanded(child: ListView.builder(itemCount: apps.length, itemBuilder: (_, i) {
+        Expanded(child: apps.isEmpty
+            ? Center(child: Text(tr('no_apps')))
+            : ListView.builder(itemCount: apps.length, itemBuilder: (_, i) {
           final a = apps[i];
           return ListTile(
             leading: CircleAvatar(child: Text(a.title.isNotEmpty ? a.title[0].toUpperCase() : '?')),
-            title: Text(a.title), subtitle: Text(a.id),
+            title: Text(a.title),
+            subtitle: Text(a.isSystemApp ? tr('system_app') + ' · ' + a.id : a.id),
             onTap: () => guard(context, () => s.launch(a.id)),
             trailing: PopupMenuButton<String>(
               onSelected: (v) async {

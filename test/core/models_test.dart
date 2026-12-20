@@ -68,6 +68,41 @@ void main() {
     });
   });
 
+  group('AppInfo system-app visibility', () {
+    test('classifies OS namespaces and explicitly non-removable apps as system', () {
+      expect(AppInfo('com.webos.app.home', 'Home').isSystemApp, isTrue);
+      expect(AppInfo('com.palm.app.settings', 'Settings').isSystemApp, isTrue);
+      expect(AppInfo('com.lge.app.update', 'Update').isSystemApp, isTrue);
+      expect(
+        AppInfo('netflix', 'Netflix', removable: false, systemApp: false).isSystemApp,
+        isTrue,
+      );
+    });
+
+    test('does not hide confirmed removable user apps from cryptofs', () {
+      final app = AppInfo(
+        'netflix',
+        'Netflix',
+        removable: true,
+        systemApp: false,
+        folderPath: '/media/cryptofs/apps/usr/palm/applications/netflix',
+      );
+      expect(app.isSystemApp, isFalse);
+      expect(app.canUninstall, isTrue);
+    });
+
+    test('hides apps stored in firmware-owned application directories', () {
+      expect(
+        AppInfo(
+          'factory.player',
+          'Factory Player',
+          folderPath: '/mnt/otncabi/usr/palm/applications/factory.player',
+        ).isSystemApp,
+        isTrue,
+      );
+    });
+  });
+
   group('TvDevice firmware detection', () {
     test('identifies webOS generations below 4 as legacy', () {
       expect(

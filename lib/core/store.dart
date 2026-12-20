@@ -31,6 +31,13 @@ class Registry extends ChangeNotifier {
   String? activeId;
   String localePreference = 'system';
   bool allowUnsafeMode = false;
+  bool showSystemApps = false;
+
+  Future<void> setShowSystemApps(bool value) async {
+    showSystemApps = value;
+    await _p?.setBool('showSystemApps', value);
+    notifyListeners();
+  }
 
   Future<void> setAllowUnsafeMode(bool value) async {
     allowUnsafeMode = value;
@@ -46,6 +53,7 @@ class Registry extends ChangeNotifier {
     }
     activeId = _p!.getString('activeId');
     allowUnsafeMode = _p!.getBool('allowUnsafeMode') ?? false;
+    showSystemApps = _p!.getBool('showSystemApps') ?? false;
     if (activeId == null && devices.isNotEmpty) activeId = devices.first.id;
     final savedPreference = _p!.getString('localePreference');
     if (savedPreference == 'system' || savedPreference == 'ru' || savedPreference == 'en') {

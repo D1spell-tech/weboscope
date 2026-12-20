@@ -150,6 +150,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ),
       ]))),
+      Card(
+        child: SwitchListTile(
+          title: Text(tr('show_system_apps')),
+          subtitle: Text(tr('show_system_apps_desc')),
+          value: reg.showSystemApps,
+          onChanged: reg.setShowSystemApps,
+        ),
+      ),
       Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
         TextField(controller: _name, decoration: InputDecoration(labelText: tr('name'))),
         TextField(controller: _ip, decoration: InputDecoration(labelText: tr('ip'))),

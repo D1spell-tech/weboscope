@@ -55,18 +55,25 @@ class AppInfo {
     this.version,
   });
 
-  bool get canUninstall {
+  bool get isSystemApp {
+    final packageId = id.toLowerCase();
     if (systemApp == true ||
         removable == false ||
-        id.startsWith('com.webos.') ||
-        id.startsWith('com.palm.') ||
-        id.startsWith('com.lge.')) {
-      return false;
+        packageId.startsWith('com.webos.') ||
+        packageId.startsWith('com.palm.') ||
+        packageId.startsWith('com.lge.')) {
+      return true;
     }
-    // Never infer removability from an install path: cryptofs can also
-    // contain preloaded/system apps. Require the TV's explicit SAM flag.
-    return removable == true;
+
+    // These are firmware-owned locations. cryptofs is deliberately excluded:
+    // it can contain both preloaded and user-installed applications.
+    final path = folderPath?.toLowerCase();
+    return path != null &&
+        (path.startsWith('/usr/palm/applications/') ||
+            path.startsWith('/mnt/otncabi/usr/palm/applications/'));
   }
+
+  bool get canUninstall => !isSystemApp && removable == true;
 }
 class FsEntry {
   final String name, path; final bool dir; final int size;

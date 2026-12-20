@@ -6,6 +6,7 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
 import 'package:pointycastle/export.dart';
 import 'models.dart';
+import 'luna_json.dart';
 import 'store.dart';
 
 const _algo = SSHAlgorithms(
@@ -88,18 +89,23 @@ class SshTransport {
   }
   String _q(Map<String, dynamic> p) => jsonEncode(p).replaceAll("'", r"'\''");
   Map<String, dynamic> _parse(String out) {
-    for (final line in out.split('\n').reversed) {
-      final t = line.trim();
-      if (!t.startsWith('{')) continue;
-      try {
-        final m = (jsonDecode(t) as Map).cast<String, dynamic>();
-        if (m.containsKey('returnValue')) {
-          if (m['returnValue'] == false) throw TvError(m['errorText']?.toString() ?? 'luna error');
-          return m;
-        }
-      } on TvError { rethrow; } catch (_) {}
+    final messages = extractLunaJsonObjects(out).messages;
+    for (final message in messages.reversed) {
+      if (!message.containsKey('returnValue')) continue;
+      if (message['returnValue'] == false) {
+        throw TvError(
+          message['errorText']?.toString() ??
+              message['errorCode']?.toString() ??
+              'luna error',
+        );
+      }
+      return message;
     }
-    throw TvError('luna: no JSON: ${out.trim()}');
+    final diagnostic = out.trim();
+    final preview = diagnostic.length > 240
+        ? diagnostic.substring(0, 240) + '…'
+        : diagnostic;
+    throw TvError('luna: no valid JSON response: $preview');
   }
   Future<Map<String, dynamic>> luna(String uri, Map<String, dynamic> payload, {Duration timeout = const Duration(seconds: 15)}) {
     return _locked(() async {
@@ -112,17 +118,18 @@ class SshTransport {
     final s = await c.execute("luna-send -i -f luna://$uri '${_q(payload)}'");
     var buf = '';
     try {
-      await for (final chunk in s.stdout) {
-        buf += utf8.decode(chunk, allowMalformed: true);
-        while (buf.contains('\n')) {
-          final i = buf.indexOf('\n');
-          final line = buf.substring(0, i).trim();
-          buf = buf.substring(i + 1);
-          if (!line.startsWith('{')) continue;
-          try { yield (jsonDecode(line) as Map).cast<String, dynamic>(); } catch (_) {}
+      // luna-send may emit pretty-printed JSON; do not assume one object per line.
+      await for (final chunk in utf8.decoder.bind(s.stdout)) {
+        buf += chunk;
+        final batch = extractLunaJsonObjects(buf);
+        buf = batch.remainder;
+        for (final message in batch.messages) {
+          yield message;
         }
       }
-    } finally { try { s.kill(SSHSignal.KILL); } catch (_) {} }
+    } finally {
+      try { s.kill(SSHSignal.KILL); } catch (_) {}
+    }
   }
 
   Future<void> generateAndInstallKey() async {

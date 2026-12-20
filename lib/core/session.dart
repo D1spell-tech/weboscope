@@ -456,6 +456,7 @@ class DeviceSession extends ChangeNotifier {
 
     onStatus('Чтение метаданных IPK...');
     final packageId = readIpkPackageId(bytes);
+    Log.i('ipk', 'Install requested: package=$packageId, size=${bytes.length}, file=$originalName');
     if (packageId.startsWith('com.webos.') ||
         packageId.startsWith('com.palm.') ||
         packageId.startsWith('com.lge.') ||
@@ -471,18 +472,19 @@ class DeviceSession extends ChangeNotifier {
     final safeName = 'weboscope_' + DateTime.now().microsecondsSinceEpoch.toString() + '.ipk';
     final remotePath = '/tmp/' + safeName;
     final pidFile = '/tmp/weboscope-ipk-httpd.pid';
-    onStatus('Загрузка ' + originalName + ' на телевизор...');
-    final sftp = await ssh.sftp();
-    final remoteFile = await sftp.open(
-      remotePath,
-      mode: SftpFileOpenMode.create |
-          SftpFileOpenMode.write |
-          SftpFileOpenMode.truncate,
-    );
-    await remoteFile.writeBytes(bytes);
-    await remoteFile.close();
-
     try {
+      onStatus('Загрузка ' + originalName + ' на телевизор...');
+      final sftp = await ssh.sftp();
+      final remoteFile = await sftp.open(
+        remotePath,
+        mode: SftpFileOpenMode.create |
+            SftpFileOpenMode.write |
+            SftpFileOpenMode.truncate,
+      );
+      await remoteFile.writeBytes(bytes);
+      await remoteFile.close();
+      Log.i('ipk', 'Uploaded $packageId to $remotePath');
+
       var hbcReady = false;
       const hbcServiceDir = '/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service';
       try {
@@ -501,22 +503,34 @@ class DeviceSession extends ChangeNotifier {
       var installed = false;
       if (hbcReady) {
         onStatus('Homebrew Channel: запуск привилегированного установщика...');
-        installed = await _installIpkViaHomebrew(
-          remoteName: safeName,
-          packageId: packageId,
-          bytes: bytes,
-          pidFile: pidFile,
-          onStatus: onStatus,
-        );
+        try {
+          installed = await _installIpkViaHomebrew(
+            remoteName: safeName,
+            packageId: packageId,
+            bytes: bytes,
+            pidFile: pidFile,
+            onStatus: onStatus,
+          );
+        } catch (error) {
+          // Some HBC service builds terminate while installation is active.
+          // Fall back to the documented local-path Developer Mode endpoint.
+          Log.e('ipk', 'Homebrew install failed; falling back to Developer Mode: $error');
+          onStatus('Homebrew Channel не завершил установку; пробуем локальный установщик...');
+        }
       }
 
       if (!installed) {
         onStatus('Установка через webOS Developer Mode...');
-        await _installIpkViaDeveloperMode(
-          remotePath: remotePath,
-          packageId: packageId,
-          onStatus: onStatus,
-        );
+        try {
+          await _installIpkViaDeveloperMode(
+            remotePath: remotePath,
+            packageId: packageId,
+            onStatus: onStatus,
+          );
+        } catch (error) {
+          Log.e('ipk', 'Developer Mode install failed for $packageId: $error');
+          rethrow;
+        }
       }
     } finally {
       try {
