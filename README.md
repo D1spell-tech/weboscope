@@ -47,11 +47,16 @@ Unrestricted root access is available in the collapsed **Advanced settings** sec
 - **SSH/SFTP** (dartssh2, legacy algorithms for webOS 1.x)
 - **Luna-send** over SSH for system operations
 
-## Supported TVs
+## Tested TV configurations
 
-- webOS 4.x (e.g. 43UK6450PLC) — root via faultmanager-autoroot
-- webOS 1.x–3.4.2 (e.g. 32LB650V) — root via mvpd-autoroot
-- Requires SSH (Homebrew Channel), default password alpine
+The models and webOS versions below are the configurations on which the rooting/setup workflow has been tested. **This is not a compatibility whitelist or a limit on the TVs Weboscope may work with.**
+
+- webOS 4.x (e.g. 43UK6450PLC) — tested with root obtained via faultmanager-autoroot
+- webOS 1.x–3.4.2 (e.g. 32LB650V) — tested with root obtained via mvpd-autoroot
+
+Weboscope may also work with other rooted LG webOS TVs. A model is not required to appear in this list: what matters is whether the TV provides the required root-level SSH access and the SSAP/Luna services and protocol features used by the app. Actual feature availability and compatibility can vary by webOS version and firmware; unlisted models have not necessarily been tested.
+
+SSH access is required (for example, through Homebrew Channel). The default password is **alpine** only when it has not been changed.
 
 ## Build
 
