@@ -120,7 +120,7 @@ Special thanks:
 
 ## License
 
-[MIT](LICENSE)
+GNU General Public License v3.0 only ([LICENSE](LICENSE)). Copyright (C) 2026 D1spell-tech.
 
 ## Disclaimer
 

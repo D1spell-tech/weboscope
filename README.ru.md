@@ -120,7 +120,7 @@ APK подписывается постоянным release-keystore проек�
 
 ## Лицензия
 
-[MIT](LICENSE)
+GNU General Public License v3.0 only ([LICENSE](LICENSE)). Copyright (C) 2026 D1spell-tech.
 
 ## Отказ от ответственности
 
