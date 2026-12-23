@@ -64,7 +64,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: Text(tr('close')),
+            child: Text(tr('dismiss')),
           ),
         ],
       ),
@@ -92,7 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: Text(tr('close')),
+              child: Text(tr('dismiss')),
             ),
           ],
         ),

@@ -354,7 +354,7 @@ const Map<String, Map<String, String>> _m = {
   'view_license': {'ru': 'Открыть текст лицензии', 'en': 'View license text'},
   'license_title': {'ru': 'GNU General Public License v3.0', 'en': 'GNU General Public License v3.0'},
   'license_load_error': {'ru': 'Не удалось открыть текст лицензии', 'en': 'Could not load the license text'},
-  'close': {'ru': 'Закрыть', 'en': 'Close'},
+  'dismiss': {'ru': 'Закрыть', 'en': 'Close'},
   'working': {'ru': 'Выполняется…', 'en': 'Working…'},
 };
 String tr(String k) => (_m[k]?[gLocale]) ?? (_m[k]?['en']) ?? k;
