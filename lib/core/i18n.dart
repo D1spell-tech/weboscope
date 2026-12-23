@@ -346,6 +346,15 @@ const Map<String, Map<String, String>> _m = {
   'update_release_page': {'ru': 'Страница релиза', 'en': 'Release page'},
   'update_error': {'ru': 'Ошибка обновления', 'en': 'Update error'},
   'later': {'ru': 'Позже', 'en': 'Later'},
+  'about': {'ru': 'О приложении', 'en': 'About'},
+  'about_legalese': {
+    'ru': 'Copyright (C) 2026 D1spell-tech\\n\\nЭта программа предоставляется БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ.\\n\\nВы можете распространять её на условиях GNU General Public License версии 3.0 (только). Полный текст лицензии доступен ниже.',
+    'en': 'Copyright (C) 2026 D1spell-tech\\n\\nThis program comes with ABSOLUTELY NO WARRANTY.\\n\\nYou are welcome to redistribute it under the terms of the GNU General Public License version 3.0 only. View the full license below.',
+  },
+  'view_license': {'ru': 'Открыть текст лицензии', 'en': 'View license text'},
+  'license_title': {'ru': 'GNU General Public License v3.0', 'en': 'GNU General Public License v3.0'},
+  'license_load_error': {'ru': 'Не удалось открыть текст лицензии', 'en': 'Could not load the license text'},
+  'close': {'ru': 'Закрыть', 'en': 'Close'},
   'working': {'ru': 'Выполняется…', 'en': 'Working…'},
 };
 String tr(String k) => (_m[k]?[gLocale]) ?? (_m[k]?['en']) ?? k;

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../core/i18n.dart';
@@ -44,6 +45,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     } finally {
       if (mounted) setState(() => _updateCheckBusy = false);
+    }
+  }
+
+  Future<void> _showAbout() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Weboscope'),
+        content: SingleChildScrollView(
+          child: SelectableText(tr('about_legalese')),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: _showLicense,
+            icon: const Icon(Icons.description_outlined),
+            label: Text(tr('view_license')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(tr('close')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showLicense() async {
+    try {
+      final licenseText = await rootBundle.loadString('LICENSE');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(tr('license_title')),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: MediaQuery.of(dialogContext).size.height * 0.65,
+            child: SingleChildScrollView(
+              child: SelectableText(
+                licenseText,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(tr('close')),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted) snack(context, tr('license_load_error'));
     }
   }
 
@@ -375,6 +430,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           ],
+        ),
+      ),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.info_outline),
+          title: Text(tr('about')),
+          subtitle: const Text('GNU GPL-3.0-only · Copyright (C) 2026 D1spell-tech'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _showAbout,
         ),
       ),
       Text(tr('disclaimer'), style: const TextStyle(fontSize: 12)),
