@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Build a single universal APK with the three supported Android ABIs.
+# Do not add --split-per-abi: releases intentionally publish one APK.
+target_platforms=(--target-platform android-arm,android-arm64,android-x64)
+
 if [[ "$#" -eq 2 && "$1" == "--build-number" ]]; then
-  build_args=(--release --build-number "$2")
+  build_args=("${target_platforms[@]}" --release --build-number "$2")
 elif [[ "$#" -eq 0 ]]; then
-  build_args=(--release)
+  build_args=("${target_platforms[@]}" --release)
 else
   echo "Usage: $0 [--build-number NUMBER]" >&2
   exit 2

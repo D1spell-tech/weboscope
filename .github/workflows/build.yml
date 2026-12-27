@@ -65,6 +65,14 @@ jobs:
       - name: Build CI APK
         if: github.ref != 'refs/heads/main'
         run: bash .github/scripts/build-apk-with-retries.sh
+      - name: Verify universal APK ABIs
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          actual="$(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" && NF >= 3 && $3 ~ /\\.so$/ { print $2 }' | sort -u)"
+          expected="$(printf '%s\\n' arm64-v8a armeabi-v7a x86_64 | sort)"
+          printf 'Detected ABIs:\\n%s\\n' "$actual"
+          diff -u <(printf '%s\\n' "$expected") <(printf '%s\\n' "$actual")
       - name: Generate APK checksum
         if: github.ref == 'refs/heads/main'
         run: |
@@ -103,7 +111,7 @@ jobs:
           APP_VERSION="$(awk '/^version:/ {split($2, parts, "+"); print parts[1]}' pubspec.yaml)"
           test -n "$APP_VERSION"
           RELEASE_TAG="v$APP_VERSION+$GITHUB_RUN_NUMBER"
-          RELEASE_NAME="Weboscope v$APP_VERSION (Build $GITHUB_RUN_NUMBER)"
+          RELEASE_NAME="Weboscope v$APP_VERSION (Build $GITHUB_RUN_NUMBER) - Universal APK"
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "name=$RELEASE_NAME" >> "$GITHUB_OUTPUT"
           echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
@@ -120,7 +128,15 @@ jobs:
             Build number: ${{ github.run_number }}
             Commit: ${{ github.sha }}
 
-            This is the single stable release channel. The APK is signed with the project's persistent Android release key.
+            This is the single stable release channel.
+
+            APK architecture: one universal APK (not separate per-ABI downloads).
+            Included ABIs: arm64-v8a, armeabi-v7a, x86_64.
+            Minimum Android: Android 7.0 (API 24).
+            Target Android: Android 16 (targetSdk 36).
+            Compile SDK: 36.
+
+            The APK is signed with the project's persistent Android release key.
           draft: false
           prerelease: false
           make_latest: true

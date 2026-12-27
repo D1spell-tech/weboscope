@@ -2,9 +2,16 @@
 
 **[Русский](README.ru.md)**
 
-[![Latest release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2FD1spell-tech%2Fweboscope%2Freleases%2Flatest&query=%24.tag_name&label=release&logo=github)](https://github.com/D1spell-tech/weboscope/releases/latest) [![CI](https://img.shields.io/github/actions/workflow/status/D1spell-tech/weboscope/build.yml?branch=main&label=CI)](https://github.com/D1spell-tech/weboscope/actions/workflows/build.yml) [![Downloads](https://img.shields.io/github/downloads/D1spell-tech/weboscope/app-release.apk?label=downloads)](https://github.com/D1spell-tech/weboscope/releases) [![License](https://img.shields.io/github/license/D1spell-tech/weboscope)](LICENSE) [![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](https://developer.android.com/) [![Flutter](https://img.shields.io/badge/built%20with-Flutter-02569B?logo=flutter&logoColor=white)](https://flutter.dev/)
+[![Latest release](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2FD1spell-tech%2Fweboscope%2Freleases%2Flatest&query=%24.tag_name&label=release&logo=github)](https://github.com/D1spell-tech/weboscope/releases/latest) [![CI](https://img.shields.io/github/actions/workflow/status/D1spell-tech/weboscope/build.yml?branch=main&label=CI)](https://github.com/D1spell-tech/weboscope/actions/workflows/build.yml) [![Downloads](https://img.shields.io/github/downloads/D1spell-tech/weboscope/app-release.apk?label=downloads)](https://github.com/D1spell-tech/weboscope/releases) [![License](https://img.shields.io/github/license/D1spell-tech/weboscope)](LICENSE) [![Minimum Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/nougat) [![Target Android](https://img.shields.io/badge/Target%20Android-16%20(API%2036)-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about/versions/16) [![Target SDK](https://img.shields.io/badge/targetSdk-36-3DDC84?logo=android&logoColor=white)](https://developer.android.com/guide/topics/manifest/uses-sdk-element) [![Compile SDK](https://img.shields.io/badge/compileSdk-36-3DDC84?logo=android&logoColor=white)](https://developer.android.com/studio/releases/platforms) [![ABI](https://img.shields.io/badge/ABI-Universal%20APK-blue)](#android-compatibility) [![Flutter](https://img.shields.io/badge/built%20with-Flutter-02569B?logo=flutter&logoColor=white)](https://flutter.dev/)
 
 An Android Flutter app to control **rooted LG webOS TVs** over LAN: remote, files, root shell, debloat, IPK install. No LG cloud.
+
+## Android compatibility
+
+- Minimum OS: Android 7.0 (API 24).
+- Target Android: Android 16 (API 36), with `targetSdk = 36`.
+- Compile SDK: API 36.
+- Releases provide one universal APK containing `arm64-v8a`, `armeabi-v7a`, and `x86_64`; there are no separate per-ABI downloads.
 
 ## Features
 
@@ -80,7 +87,7 @@ SSH access is required (for example, through Homebrew Channel). The default pass
 ## Build
 
     flutter pub get
-    flutter build apk --release
+    flutter build apk --release --target-platform android-arm,android-arm64,android-x64
     # APK: build/app/outputs/flutter-apk/app-release.apk
 
 Every push to any branch runs analysis, tests, and an APK build. Pull requests also run CI,
