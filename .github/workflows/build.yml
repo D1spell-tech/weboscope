@@ -67,12 +67,24 @@ jobs:
         run: bash .github/scripts/build-apk-with-retries.sh
       - name: Verify universal APK ABIs
         run: |
-          set -euo pipefail
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          actual="$(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" && NF >= 3 && $3 ~ /\\.so$/ { print $2 }' | sort -u)"
-          expected="$(printf '%s\\n' arm64-v8a armeabi-v7a x86_64 | sort)"
-          printf 'Detected ABIs:\\n%s\\n' "$actual"
-          diff -u <(printf '%s\\n' "$expected") <(printf '%s\\n' "$actual")
+          python3 - <<'PY'
+          import zipfile
+
+          apk_path = "build/app/outputs/flutter-apk/app-release.apk"
+          expected = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+          abis = set()
+
+          with zipfile.ZipFile(apk_path) as apk:
+              for name in apk.namelist():
+                  parts = name.split("/")
+                  if len(parts) >= 3 and parts[0] == "lib" and parts[-1].endswith(".so"):
+                      abis.add(parts[1])
+
+          actual = sorted(abis)
+          print(f"Detected ABIs: {', '.join(actual)}")
+          if actual != expected:
+              raise SystemExit(f"Expected ABIs {expected}, but found {actual}")
+          PY
       - name: Generate APK checksum
         if: github.ref == 'refs/heads/main'
         run: |
